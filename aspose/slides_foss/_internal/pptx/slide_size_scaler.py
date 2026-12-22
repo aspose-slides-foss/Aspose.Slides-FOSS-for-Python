@@ -216,7 +216,7 @@ def _transform_group(group: ET._Element, amap: _AxisMap) -> None:
     new_coy = int(off.get('y')) - (oy - coy)
     ch_off.set('x', str(new_cox))
     ch_off.set('y', str(new_coy))
-    ch_ext = xfrm.find(f"{_A}chExt")
+    ch_ext = xfrm.find(f"{_A}chExt") if xfrm is not None else None
     if ch_ext is not None:
         _scale_emu_attr(ch_ext, 'cx', amap.fx)
         _scale_emu_attr(ch_ext, 'cy', amap.fy)

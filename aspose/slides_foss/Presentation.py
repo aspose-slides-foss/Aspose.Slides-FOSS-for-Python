@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from .INotesSize import INotesSize
     from .ISlideCollection import ISlideCollection
     from .ISlideSize import ISlideSize
+    from .SlideSize import SlideSize
     from .theme.IMasterTheme import IMasterTheme
 
 
@@ -162,6 +163,9 @@ class Presentation(StrictAttributes, IPresentation, IPresentationComponent):
     @property
     def slide_size(self) -> ISlideSize:
         """Returns slide size object. Read-only ."""
+        return self._get_slide_size()
+
+    def _get_slide_size(self) -> SlideSize:
         if self._slide_size is None:
             from .SlideSize import SlideSize
             self._slide_size = SlideSize()
@@ -172,17 +176,22 @@ class Presentation(StrictAttributes, IPresentation, IPresentationComponent):
                                      maximize: bool) -> None:
         """Rescale slides, layouts and masters after the slide size changed."""
         from ._internal.pptx.slide_size_scaler import scale_slide, scale_layout_or_master
+        if self._presentation_part is None:
+            return
         default_size = self._presentation_part.get_default_text_size
-        for slide in self.slides:
-            part = slide._slide_part
-            scale_slide(part._root, old_size, new_size, maximize, default_size)
-            part.save()
+        from .SlideCollection import SlideCollection
+        slides = self.slides
+        if isinstance(slides, SlideCollection):
+            for slide in slides:
+                part = slide._slide_part
+                scale_slide(part._root, old_size, new_size, maximize, default_size)
+                part.save()
         self._ensure_layout_slides_parsed()
-        for layout in self._layout_slides_map.values():
+        for layout in (self._layout_slides_map or {}).values():
             part = layout._layout_part
             scale_layout_or_master(part._root, old_size, new_size, maximize)
             part.save()
-        for master in self._master_slides_map.values():
+        for master in (self._master_slides_map or {}).values():
             part = master._master_part
             scale_layout_or_master(part._root, old_size, new_size, maximize)
             part.save()
@@ -425,7 +434,7 @@ class Presentation(StrictAttributes, IPresentation, IPresentationComponent):
         properties.last_saved_time = datetime.now(timezone.utc).replace(tzinfo=None)
         # PresentationFormat names the slide size preset; a custom size keeps
         # whatever label the file already had.
-        label = self.slide_size._presentation_format_label()
+        label = self._get_slide_size()._presentation_format_label()
         if label is not None and properties.presentation_format != label:
             properties.presentation_format = label
         properties._save()

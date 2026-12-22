@@ -9,21 +9,25 @@ if TYPE_CHECKING:
 class ISlideSize(ABC):
     """Represents the size and orientation of a slide."""
     @property
+    @abstractmethod
     def size(self) -> Any:
         """Gets the slide dimensions in points."""
         ...
 
     @property
+    @abstractmethod
     def type(self) -> SlideSizeType:
         """Gets the slide size type."""
         ...
 
     @property
+    @abstractmethod
     def orientation(self) -> SlideOrientation:
         """Gets or sets the slide orientation."""
         ...
 
     @orientation.setter
+    @abstractmethod
     def orientation(self, value: SlideOrientation):
         ...
 
@@ -35,5 +39,6 @@ class ISlideSize(ABC):
     def set_size(self, width, height, scale_type) -> None:
         ...
 
+    @abstractmethod
     def set_size(self, *args, **kwargs) -> None:
         ...

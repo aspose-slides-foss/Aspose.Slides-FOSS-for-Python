@@ -37,6 +37,7 @@ class IPresentation(IPresentationComponent, ABC):
 
 
     @property
+    @abstractmethod
     def slide_size(self) -> ISlideSize:
         """Returns slide size object. Read-only ."""
         ...

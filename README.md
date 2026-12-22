@@ -72,6 +72,10 @@ flowchart TD
 - Add, remove, clone, hide, and iterate slides through `SlideCollection` (`add_empty_slide()`,
   `remove_at()`, `add_clone()`) and `Slide` / `LayoutSlide` / `MasterSlide`, including per-slide
   visibility (`slide.hidden`) and layout/master relationships.
+- Read and change the slide size through `prs.slide_size` — one of 16 `SlideSizeType` presets
+  (4:3, 16:9, A4, Letter, …) or any size in points, landscape or portrait — optionally rescaling
+  existing slide, layout and master content to fit (`SlideSizeScaleType.ENSURE_FIT`) or fill
+  (`SlideSizeScaleType.MAXIMIZE`).
 - Add and position shapes — AutoShapes, PictureFrames, Tables, Connectors, and GroupShapes —
   through `ShapeCollection`, via `add_auto_shape()`, `add_table()`, `add_connector()`,
   `add_group_shape()`, and `add_picture_frame()`.
@@ -522,6 +526,7 @@ each exposing its shapes through `Slide.shapes` (a `ShapeCollection`).
 | `ShapeFrame` | Represents shape frame's properties. |
 | `Slide` | Represents a slide in a presentation. |
 | `SlideCollection` | Represents a collection of a slides. |
+| `SlideSize` | Represents the size and orientation of a slide. |
 | `Table` | Represents a table on a slide. |
 | `TableFormat` | Represents format of a table. |
 | `TextFrame` | Represents a TextFrame. |
@@ -564,6 +569,9 @@ each exposing its shapes through `Slide.shapes` (a `ShapeCollection`).
 | `SchemeColor` | Represents colors in a color scheme. |
 | `ShapeType` | Represents preset geometry of geometry shapes. |
 | `SlideLayoutType` | Represents the slide layout type. |
+| `SlideOrientation` | Represents the slide orientation. |
+| `SlideSizeScaleType` | Represents the scale type of slide content. |
+| `SlideSizeType` | Represents the slide size preset. |
 | `SourceFormat` | Represents source file format. |
 | `TableStylePreset` | Represents builtin table styles. |
 | `TextAlignment` | Represents different text alignment styles. |
@@ -783,8 +791,11 @@ each exposing its shapes through `Slide.shapes` (a `ShapeCollection`).
   - `images -> ImageCollection`
   - `document_properties -> DocumentProperties`
   - `comment_authors -> CommentAuthorCollection`
-  - `master_theme -> Theme`, `notes_size -> NotesSize`, `first_slide_number`
+  - `master_theme -> Theme`, `slide_size -> SlideSize`, `notes_size -> NotesSize`, `first_slide_number`
   - `save(fileName, format)` / `save(stream, format)`, `dispose()`
+- `SlideSize`
+  - `size -> SizeF` (points), `type -> SlideSizeType`, `orientation` (get/set)
+  - `set_size(type, scale_type)` / `set_size(width, height, scale_type)`
 - `SlideCollection`
   - `add_empty_slide(layout) -> Slide`
   - `add_clone(slide) -> Slide`
@@ -958,8 +969,10 @@ The following are not implemented, and the API member is absent rather than pres
 - Action settings other than external hyperlinks are not yet implemented.
 - `TextAnimation.add_effect` is explicitly stubbed and raises `NotImplementedError`.
 - **Presentation sections**: `Presentation.sections` does not exist.
-- **Slide size**: there is no public API to read or change it, so a new deck is whatever the
-  bundled template says — 16:9, `12192000 × 6858000` EMU.
+- **Slide size**: a new deck is 16:9 widescreen, `960 × 540` points, as the bundled template
+  says. `slide_size.set_size()` changes it to a preset or to any size in points; with
+  `SlideSizeScaleType.ENSURE_FIT` or `MAXIMIZE` it also rescales slides, layouts and masters, and
+  changing `slide_size.orientation` rescales with `ENSURE_FIT`. Notes slides are not affected.
 - Assigning to a property a shape or a formatting object does not have raises `AttributeError`
   rather than being silently accepted and discarded, so a misspelt property name fails where it
   is written; names beginning with an underscore are unaffected.

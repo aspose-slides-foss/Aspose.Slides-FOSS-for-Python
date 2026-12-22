@@ -82,6 +82,17 @@ raise, and files this version writes are not byte-identical to the ones the last
 
 ### Added
 
+- **Slide size.** `Presentation.slide_size` returns a `SlideSize` with `size` (points), `type`
+  (`SlideSizeType`) and `orientation` (`SlideOrientation`, settable). `set_size(type, scale_type)`
+  applies one of 16 presets and keeps the current orientation; `set_size(width, height, scale_type)`
+  sets any size in points and makes the type `CUSTOM`. With `SlideSizeScaleType.ENSURE_FIT` or
+  `MAXIMIZE`, slides are scaled uniformly and centred, layouts and masters are stretched to the new
+  size, and font sizes, indents, tab stops, table metrics and text insets follow. Changing the
+  orientation swaps width and height and scales with `ENSURE_FIT`. Notes slides are unchanged. The
+  type is written to `p:sldSz/@type`, and on save `PresentationFormat` in `docProps/app.xml` is set
+  to the preset's name, so a file whose label disagrees with its preset gets the label corrected; a
+  custom size keeps the label the file already had. A new deck reports `WIDESCREEN`, 960 × 540
+  points.
 - **Hyperlinks on text portions and on whole shapes**, on click and on mouse over. The properties
   existed and stored a value; nothing wrote it, so the link was simply absent from the file. A link
   is now written inside `a:rPr` for a portion — `a:hlinkClick` or `a:hlinkMouseOver` — and inside

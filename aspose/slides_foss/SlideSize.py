@@ -9,6 +9,7 @@ from .SlideSizeType import SlideSizeType
 
 if TYPE_CHECKING:
     from .Presentation import Presentation
+    from ._internal.pptx.presentation_part import PresentationPart
 
 # 1 point = 12700 EMUs
 _EMU_PER_POINT = 12700
@@ -41,9 +42,11 @@ _TYPE_BY_ATTR = {attr: t for t, (_, _, attr, _) in _PRESETS.items() if attr is n
 class SlideSize(StrictAttributes, ISlideSize):
     """Represents the size and orientation of a slide."""
 
-    def __init__(self):
-        self._presentation: Optional[Presentation] = None
-        self._type: Optional[SlideSizeType] = None
+    # Set by _init_internal, which Presentation calls before handing the object out.
+    _presentation: Presentation
+
+    def __init__(self) -> None:
+        self._type: SlideSizeType = SlideSizeType.CUSTOM
 
     def _init_internal(self, presentation: Presentation) -> None:
         """
@@ -58,13 +61,17 @@ class SlideSize(StrictAttributes, ISlideSize):
     # ------------------------------------------------------------------ helpers
 
     @property
-    def _part(self):
-        return self._presentation._presentation_part
+    def _part(self) -> PresentationPart:
+        part = self._presentation._presentation_part
+        if part is None:
+            raise RuntimeError("The presentation has been disposed.")
+        return part
 
     def _type_from_xml(self) -> SlideSizeType:
         """The preset named by p:sldSz/@type, if the stored size really is that preset."""
         cx, cy = self._part.get_slide_size()
-        slide_type = _TYPE_BY_ATTR.get(self._part.get_slide_size_type_attr())
+        attr = self._part.get_slide_size_type_attr()
+        slide_type = _TYPE_BY_ATTR.get(attr) if attr is not None else None
         if slide_type is None:
             label = self._presentation.document_properties.presentation_format
             if label.strip().lower() == 'widescreen':
@@ -138,6 +145,7 @@ class SlideSize(StrictAttributes, ISlideSize):
         - set_size(type, scale_type): Use a preset size, keeping the current orientation.
         - set_size(width, height, scale_type): Use a custom size in points.
         """
+        names: tuple[str, ...]
         if 'type' in kwargs or (args and isinstance(args[0], SlideSizeType)):
             names = ('type', 'scale_type')
         else:
