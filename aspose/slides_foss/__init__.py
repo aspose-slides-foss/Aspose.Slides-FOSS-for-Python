@@ -31,6 +31,9 @@ from .RectangleAlignment import RectangleAlignment
 from .SchemeColor import SchemeColor
 from .ShapeType import ShapeType
 from .SlideLayoutType import SlideLayoutType
+from .SlideOrientation import SlideOrientation
+from .SlideSizeScaleType import SlideSizeScaleType
+from .SlideSizeType import SlideSizeType
 from .SourceFormat import SourceFormat
 from .TableStylePreset import TableStylePreset
 from .TextAlignment import TextAlignment
@@ -126,6 +129,7 @@ from .ISlide import ISlide
 from .ISlideCollection import ISlideCollection
 from .ISlideComponent import ISlideComponent
 from .ISlideShowTransition import ISlideShowTransition
+from .ISlideSize import ISlideSize
 from .ISlidesPicture import ISlidesPicture
 from .ITable import ITable
 from .ITableFormat import ITableFormat
@@ -208,6 +212,7 @@ from .ShapeCollection import ShapeCollection
 from .ShapeFrame import ShapeFrame
 from .Slide import Slide
 from .SlideCollection import SlideCollection
+from .SlideSize import SlideSize
 from .Table import Table
 from .TableFormat import TableFormat
 from .TextFrame import TextFrame
@@ -283,6 +288,9 @@ __all__ = [
     'SchemeColor',
     'ShapeType',
     'SlideLayoutType',
+    'SlideOrientation',
+    'SlideSizeScaleType',
+    'SlideSizeType',
     'SourceFormat',
     'TableStylePreset',
     'TextAlignment',
@@ -377,6 +385,7 @@ __all__ = [
     'ISlideCollection',
     'ISlideComponent',
     'ISlideShowTransition',
+    'ISlideSize',
     'ISlidesPicture',
     'ITable',
     'ITableFormat',
@@ -458,6 +467,7 @@ __all__ = [
     'ShapeFrame',
     'Slide',
     'SlideCollection',
+    'SlideSize',
     'Table',
     'TableFormat',
     'TextFrame',

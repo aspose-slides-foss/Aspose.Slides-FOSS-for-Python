@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from .IMasterSlideCollection import IMasterSlideCollection
     from .INotesSize import INotesSize
     from .ISlideCollection import ISlideCollection
+    from .ISlideSize import ISlideSize
     from .theme.IMasterTheme import IMasterTheme
 
 
@@ -61,6 +62,7 @@ class Presentation(StrictAttributes, IPresentation, IPresentationComponent):
         self._comment_authors = None
         self._master_theme = None
         self._theme_part = None
+        self._slide_size = None
 
         # Parse arguments to determine which overload was called
         source: Optional[Union[str, BinaryIO]] = None
@@ -156,6 +158,34 @@ class Presentation(StrictAttributes, IPresentation, IPresentationComponent):
         return self._slides
 
 
+
+    @property
+    def slide_size(self) -> ISlideSize:
+        """Returns slide size object. Read-only ."""
+        if self._slide_size is None:
+            from .SlideSize import SlideSize
+            self._slide_size = SlideSize()
+            self._slide_size._init_internal(self)
+        return self._slide_size
+
+    def _scale_content_to_slide_size(self, old_size: tuple, new_size: tuple,
+                                     maximize: bool) -> None:
+        """Rescale slides, layouts and masters after the slide size changed."""
+        from ._internal.pptx.slide_size_scaler import scale_slide, scale_layout_or_master
+        default_size = self._presentation_part.get_default_text_size
+        for slide in self.slides:
+            part = slide._slide_part
+            scale_slide(part._root, old_size, new_size, maximize, default_size)
+            part.save()
+        self._ensure_layout_slides_parsed()
+        for layout in self._layout_slides_map.values():
+            part = layout._layout_part
+            scale_layout_or_master(part._root, old_size, new_size, maximize)
+            part.save()
+        for master in self._master_slides_map.values():
+            part = master._master_part
+            scale_layout_or_master(part._root, old_size, new_size, maximize)
+            part.save()
 
     @property
     def notes_size(self) -> INotesSize:
@@ -393,6 +423,11 @@ class Presentation(StrictAttributes, IPresentation, IPresentationComponent):
         # keeps saying it was last modified whenever the template was built.
         properties = self.document_properties
         properties.last_saved_time = datetime.now(timezone.utc).replace(tzinfo=None)
+        # PresentationFormat names the slide size preset; a custom size keeps
+        # whatever label the file already had.
+        label = self.slide_size._presentation_format_label()
+        if label is not None and properties.presentation_format != label:
+            properties.presentation_format = label
         properties._save()
 
         # Save all modified slide parts and their associated notes slides
@@ -543,6 +578,7 @@ class Presentation(StrictAttributes, IPresentation, IPresentationComponent):
         self._layout_slides_map = None
         self._document_properties = None
         self._comment_authors = None
+        self._slide_size = None
 
     def __enter__(self):
         """Enter context manager."""

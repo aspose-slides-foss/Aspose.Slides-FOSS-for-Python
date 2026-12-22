@@ -315,6 +315,61 @@ class PresentationPart:
             return (cx, cy)
         return (9144000, 6858000)  # Default widescreen
 
+    def get_slide_size_type_attr(self) -> Optional[str]:
+        """Get the ``type`` attribute of ``p:sldSz``, or None when absent."""
+        sld_sz = self._root.find(Elements.SLD_SZ)
+        if sld_sz is None:
+            return None
+        return sld_sz.get('type')
+
+    def set_slide_size(self, cx: int, cy: int, type_attr: Optional[str]) -> None:
+        """
+        Write ``p:sldSz``.
+
+        Args:
+            cx: Width in EMUs.
+            cy: Height in EMUs.
+            type_attr: Value of the ``type`` attribute, or None to omit it.
+        """
+        sld_sz = self._root.find(Elements.SLD_SZ)
+        if sld_sz is None:
+            sld_sz = ET.Element(Elements.SLD_SZ)
+            # CT_Presentation order: sldMasterIdLst, notesMasterIdLst,
+            # handoutMasterIdLst, sldIdLst, sldSz, notesSz, ...
+            anchor = None
+            for tag in (Elements.SLD_ID_LST, f"{NS.P}handoutMasterIdLst",
+                        f"{NS.P}notesMasterIdLst", Elements.SLD_MASTER_ID_LST):
+                anchor = self._root.find(tag)
+                if anchor is not None:
+                    break
+            if anchor is not None:
+                anchor.addnext(sld_sz)
+            else:
+                self._root.insert(0, sld_sz)
+        sld_sz.attrib.clear()
+        sld_sz.set(Attributes.CX, str(cx))
+        sld_sz.set(Attributes.CY, str(cy))
+        if type_attr is not None:
+            sld_sz.set('type', type_attr)
+
+    def get_default_text_size(self, level: int) -> Optional[int]:
+        """
+        Get ``sz`` of ``p:defaultTextStyle/a:lvlNpPr/a:defRPr`` (hundredths of a point).
+
+        Args:
+            level: Paragraph depth, 0-based.
+        """
+        style = self._root.find(f"{NS.P}defaultTextStyle")
+        if style is None:
+            return None
+        lvl = style.find(f"{NS.A}lvl{level + 1}pPr")
+        if lvl is None:
+            return None
+        def_rpr = lvl.find(f"{NS.A}defRPr")
+        if def_rpr is None or def_rpr.get('sz') is None:
+            return None
+        return int(def_rpr.get('sz'))
+
     def get_notes_size(self) -> tuple[int, int]:
         """
         Get the notes slide size in EMUs.

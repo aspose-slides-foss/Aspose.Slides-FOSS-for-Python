@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from .IMasterSlideCollection import IMasterSlideCollection
     from .INotesSize import INotesSize
     from .ISlideCollection import ISlideCollection
+    from .ISlideSize import ISlideSize
     from .SourceFormat import SourceFormat
 
 class IPresentation(IPresentationComponent, ABC):
@@ -34,6 +35,11 @@ class IPresentation(IPresentationComponent, ABC):
         ...
 
 
+
+    @property
+    def slide_size(self) -> ISlideSize:
+        """Returns slide size object. Read-only ."""
+        ...
 
     @property
     def notes_size(self) -> INotesSize:
