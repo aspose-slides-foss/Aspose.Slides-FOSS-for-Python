@@ -1,6 +1,6 @@
 from __future__ import annotations
 from abc import ABC, abstractmethod
-from typing import overload, TYPE_CHECKING
+from typing import overload, TYPE_CHECKING, Optional
 from .ISlideComponent import ISlideComponent
 from .IPresentationComponent import IPresentationComponent
 from .IHyperlinkContainer import IHyperlinkContainer
@@ -10,18 +10,21 @@ if TYPE_CHECKING:
     from .IFillFormat import IFillFormat
     from .IImage import IImage
     from .ILineFormat import ILineFormat
+    from .IPlaceholder import IPlaceholder
     from .IShapeFrame import IShapeFrame
     from .IThreeDFormat import IThreeDFormat
 
 class IShape(ISlideComponent, IPresentationComponent, IHyperlinkContainer, ABC):
     """Represents a shape on a slide."""
     @property
+    @abstractmethod
     def is_text_holder(self) -> bool:
         """Determines whether the shape is TextHolder. Read-only ."""
         ...
 
     @property
-    def placeholder(self) -> IPlaceholder:
+    @abstractmethod
+    def placeholder(self) -> Optional[IPlaceholder]:
         """Returns the placeholder for a shape. Read-only ."""
         ...
 

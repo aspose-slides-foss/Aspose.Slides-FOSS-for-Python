@@ -91,6 +91,11 @@ flowchart TD
   links to it. A link can jump only to a slide of its own presentation; a slide of another
   presentation raises `ValueError`. Set `link.tooltip` and `link.target_frame` before or after
   assigning the link. See [Installation](#installation) — this needs the from-source install.
+- Recognise placeholder shapes: `shape.placeholder` returns a `Placeholder` — its `type` as a
+  `PlaceholderType` (`TITLE`, `CENTERED_TITLE`, `BODY`, `OBJECT`, …), `index`, `orientation` and
+  `size` (`PlaceholderSize`) — for a placeholder on a slide, layout, master or notes slide, and
+  `None` for any other shape, so a slide's title or body can be found by looping over its shapes.
+  `shape.is_text_holder` is `True` for exactly those placeholder shapes, whatever text they hold.
 - Build charts with 74 chart types via `ChartType`, backed by an embedded `ChartDataWorkbook` for
   series and category data, plus trendlines, error bars, legends, titles, data labels, and
   markers.
@@ -519,6 +524,7 @@ each exposing its shapes through `Slide.shapes` (a `ShapeCollection`).
 | `PictureFillFormat` | Represents a picture fill style. |
 | `PictureFrame` | Represents a frame with a picture inside. |
 | `PictureFrameLock` | Determines which operations are disabled on the parent PictureFrame. |
+| `Placeholder` | Represents a placeholder on a slide. |
 | `Portion` | Represents a portion of text inside a text paragraph. |
 | `PortionCollection` | Represents a collection of portions. |
 | `PortionFormat` | This class contains the text portion formatting properties. |
@@ -568,6 +574,8 @@ each exposing its shapes through `Slide.shapes` (a `ShapeCollection`).
 | `Orientation` | Represents the orientation of a shape. |
 | `PatternStyle` | Represents the pattern style. |
 | `PictureFillMode` | Determines how picture will fill area. |
+| `PlaceholderSize` | Represents the size of a placeholder. |
+| `PlaceholderType` | Represents the type of a placeholder. |
 | `PresetColor` | Represents predefined color presets. |
 | `PresetShadowType` | Represents a preset for a shadow effect. |
 | `RectangleAlignment` | Defines 2-dimension allignment. |

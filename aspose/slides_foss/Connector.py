@@ -15,14 +15,6 @@ class Connector(GeometryShape, IConnector):
     """Represents a connector."""
 
     @property
-    def is_text_holder(self) -> bool:
-        return False
-
-    @property
-    def placeholder(self):
-        return None
-
-    @property
     def custom_data(self):
         return None
 

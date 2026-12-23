@@ -64,7 +64,8 @@ raise, and files this version writes are not byte-identical to the ones the last
   `hyperlink_click`, `hyperlink_mouse_over` and `hyperlink_manager` as abstract properties, and
   `IHyperlink` declares `target_slide`. A third-party class inheriting from either without defining
   them all no longer instantiates — at construction, not at assignment, which is
-  the point: the interface now states what implementing it means.
+  the point: the interface now states what implementing it means. Likewise `IShape.placeholder` and
+  `IShape.is_text_holder` are now abstract.
 - **Transitions introduced in PowerPoint 2010 and later are written inside `mc:AlternateContent`**,
   as PowerPoint writes them. The 35 transition types whose element is outside the ECMA-376
   namespace — Vortex, Ripple, Cube, Curtains, Morph and the rest of the `p14`, `p15` and `p159`
@@ -129,6 +130,29 @@ raise, and files this version writes are not byte-identical to the ones the last
   or `HyperlinkManager` returns, and on every shape the same object was assigned to. Setting `""` or
   `None` removes the attribute. A link object that has since been replaced on its shape no longer
   changes the file.
+- **`Shape.placeholder` returns a `Placeholder` for a placeholder shape**, and `None` for any other
+  shape; it returned `None` for every shape before, and there was no `Placeholder` class or
+  `PlaceholderType` / `PlaceholderSize` enumeration. A slide's title or body can now be found by
+  looping over its shapes:
+
+  ```python
+  title = next(s for s in slide.shapes
+               if s.placeholder and s.placeholder.type == PlaceholderType.TITLE)
+  ```
+
+  The values are read from the shape's own `p:ph` element, without inheriting anything from the
+  layout or master, so a content placeholder that carries only an index reads as `OBJECT`.
+  Attributes the element leaves out read as the schema defaults (`OBJECT`, index 0, `HORIZONTAL`,
+  `FULL`), as do values the schema does not allow; an index outside the unsigned 32-bit range wraps
+  into it. Any shape kind can be a placeholder, including pictures, tables, connectors and groups —
+  `GroupShape` and `Connector` returned `None` unconditionally. Two reads of the same shape give
+  equal `Placeholder` objects; placeholders of different shapes are never equal, even with the same
+  values. `Placeholder` is read-only and has no public constructor.
+- **`Shape.is_text_holder` answers whether the shape is a placeholder.** It returned `None` for most
+  shapes and `False` for connectors and groups, so it was never true. A text holder is a placeholder
+  shape of any kind — a picture, chart or table placeholder included — whether or not it holds any
+  text; a shape that is not a placeholder is never one, however much text it contains, so
+  `shape.is_text_holder == (shape.placeholder is not None)`.
 - **A conformance test suite** — 335 tests that write a file through the public API, open it as a ZIP
   archive and assert on the XML inside, never asking the library to read its own output back. See
   `tests/conformance/README.md`.

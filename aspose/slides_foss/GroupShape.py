@@ -8,7 +8,6 @@ from ._internal.pptx.constants import NS
 if TYPE_CHECKING:
     from .ICustomData import ICustomData
     from .IGroupShapeLock import IGroupShapeLock
-    from .IPlaceholder import IPlaceholder
     from .IShapeCollection import IShapeCollection
     from .IShape import IShape
     from ._internal.pptx.slide_part import SlidePart
@@ -20,14 +19,6 @@ class GroupShape(Shape, IGroupShape):
     def __init__(self):
         super().__init__()
         self._child_shapes: Optional[IShapeCollection] = None
-
-    @property
-    def is_text_holder(self) -> bool:
-        return False
-
-    @property
-    def placeholder(self) -> IPlaceholder:
-        return None
 
     @property
     def custom_data(self) -> ICustomData:

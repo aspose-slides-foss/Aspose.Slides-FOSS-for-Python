@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from .IHyperlinkManager import IHyperlinkManager
     from .IImage import IImage
     from .ILineFormat import ILineFormat
+    from .IPlaceholder import IPlaceholder
     from .IPresentation import IPresentation
     from .IShapeFrame import IShapeFrame
     from .IThreeDFormat import IThreeDFormat
@@ -385,8 +386,8 @@ class Shape(StrictAttributes, IShape, ISlideComponent, IPresentationComponent, I
         # Try p:xfrm (graphic frames like tables, charts)
         return xml_element.find(f"{NS.P}xfrm")
 
-    def _get_placeholder_info(self) -> Optional[tuple[Optional[str], str]]:
-        """Get (type, idx) from <p:ph> element if this shape is a placeholder."""
+    def _get_ph_element(self) -> Optional[ET._Element]:
+        """The <p:ph> element of this shape, or None if it is not a placeholder."""
         if self._xml_element is None:
             return None
         # Check all nvXxxPr variants for <p:nvPr><p:ph>
@@ -396,10 +397,15 @@ class Shape(StrictAttributes, IShape, ISlideComponent, IPresentationComponent, I
             if nv_elem is not None:
                 nv_pr = nv_elem.find(f"{NS.P}nvPr")
                 if nv_pr is not None:
-                    ph = nv_pr.find(f"{NS.P}ph")
-                    if ph is not None:
-                        return (ph.get('type'), ph.get('idx', '0'))
+                    return nv_pr.find(f"{NS.P}ph")
         return None
+
+    def _get_placeholder_info(self) -> Optional[tuple[Optional[str], str]]:
+        """Get (type, idx) from <p:ph> element if this shape is a placeholder."""
+        ph = self._get_ph_element()
+        if ph is None:
+            return None
+        return (ph.get('type'), ph.get('idx', '0'))
 
     @staticmethod
     def _find_placeholder_xfrm_in_xml(root: ET._Element, ph_type: Optional[str], ph_idx: str) -> Optional[ET._Element]:
@@ -581,6 +587,22 @@ class Shape(StrictAttributes, IShape, ISlideComponent, IPresentationComponent, I
         manager = HyperlinkManager()
         manager._init_internal(self)
         return manager
+
+    @property
+    def is_text_holder(self) -> bool:
+        """Determines whether the shape is TextHolder. Read-only .
+
+        A text holder is a placeholder shape, whatever kind of shape it is and
+        whether or not it holds any text; any other shape is not one.
+        """
+        return self._get_ph_element() is not None
+
+    @property
+    def placeholder(self) -> Optional[IPlaceholder]:
+        """Returns the placeholder for a shape, or None if the shape is not a placeholder. Read-only ."""
+        from .Placeholder import Placeholder
+        ph = self._get_ph_element()
+        return Placeholder._for_element(ph) if ph is not None else None
 
     @property
     def name(self) -> str:

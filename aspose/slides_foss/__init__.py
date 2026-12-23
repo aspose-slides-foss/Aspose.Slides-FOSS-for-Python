@@ -25,6 +25,8 @@ from .NumberedBulletStyle import NumberedBulletStyle
 from .Orientation import Orientation
 from .PatternStyle import PatternStyle
 from .PictureFillMode import PictureFillMode
+from .PlaceholderSize import PlaceholderSize
+from .PlaceholderType import PlaceholderType
 from .PresetColor import PresetColor
 from .PresetShadowType import PresetShadowType
 from .RectangleAlignment import RectangleAlignment
@@ -115,6 +117,7 @@ from .IPatternFormat import IPatternFormat
 from .IPictureFillFormat import IPictureFillFormat
 from .IPictureFrame import IPictureFrame
 from .IPictureFrameLock import IPictureFrameLock
+from .IPlaceholder import IPlaceholder
 from .IPortion import IPortion
 from .IPortionCollection import IPortionCollection
 from .IPortionFormat import IPortionFormat
@@ -202,6 +205,7 @@ from .Picture import Picture
 from .PictureFillFormat import PictureFillFormat
 from .PictureFrame import PictureFrame
 from .PictureFrameLock import PictureFrameLock
+from .Placeholder import Placeholder
 from .Portion import Portion
 from .PortionCollection import PortionCollection
 from .PortionFormat import PortionFormat
@@ -284,6 +288,8 @@ __all__ = [
     'Orientation',
     'PatternStyle',
     'PictureFillMode',
+    'PlaceholderSize',
+    'PlaceholderType',
     'PresetColor',
     'PresetShadowType',
     'RectangleAlignment',
@@ -373,6 +379,7 @@ __all__ = [
     'IPictureFillFormat',
     'IPictureFrame',
     'IPictureFrameLock',
+    'IPlaceholder',
     'IPortion',
     'IPortionCollection',
     'IPortionFormat',
@@ -459,6 +466,7 @@ __all__ = [
     'PictureFillFormat',
     'PictureFrame',
     'PictureFrameLock',
+    'Placeholder',
     'Portion',
     'PortionCollection',
     'PortionFormat',
