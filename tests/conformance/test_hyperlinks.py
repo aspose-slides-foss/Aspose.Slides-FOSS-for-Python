@@ -1,6 +1,6 @@
 """Setting a hyperlink must either work or say it does not.
 
-`portion_format.hyperlink_click = "https://example.com"` returns successfully,
+`portion_format.hyperlink_click = Hyperlink("https://example.com")` returns successfully,
 saves successfully, and writes nothing at all.  The README lists hyperlinks
 under *Limitations* and promises `NotImplementedError`; what happens instead is
 silence, which is the dangerous direction of wrong — the call looks like it
@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import pytest
 
+from aspose.slides_foss import Hyperlink
+
 from .harness import REL_TYPE, qname
 
 SLIDE = "ppt/slides/slide1.xml"
@@ -28,7 +30,7 @@ def test_setting_a_hyperlink_is_not_silently_discarded(produced, shape_on_blank_
 
     raised = None
     try:
-        portion_format.hyperlink_click = URL
+        portion_format.hyperlink_click = Hyperlink(URL)
     except Exception as exc:  # noqa: BLE001 - the type is asserted below
         raised = exc
 
@@ -66,8 +68,8 @@ def test_a_shape_level_hyperlink_reaches_the_package(produced, shape_on_blank_sl
     element PowerPoint reads.
     """
     pres, shape = shape_on_blank_slide()
-    shape.hyperlink_click = URL
-    shape.hyperlink_mouse_over = URL + "/over"
+    shape.hyperlink_click = Hyperlink(URL)
+    shape.hyperlink_mouse_over = Hyperlink(URL + "/over")
     pkg = produced(pres)
 
     for tag, expected in (("a:hlinkClick", URL), ("a:hlinkHover", URL + "/over")):
@@ -94,7 +96,7 @@ def test_a_shape_level_hyperlink_reaches_the_package(produced, shape_on_blank_sl
 def test_clearing_a_shape_hyperlink_removes_its_relationship(produced, shape_on_blank_slide):
     """Setting the link back to None must take the .rels entry with it."""
     pres, shape = shape_on_blank_slide()
-    shape.hyperlink_click = URL
+    shape.hyperlink_click = Hyperlink(URL)
     shape.hyperlink_click = None
     pkg = produced(pres)
 

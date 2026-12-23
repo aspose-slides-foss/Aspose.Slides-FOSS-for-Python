@@ -190,12 +190,16 @@ External links, on click or on mouse over, on a text portion or on a whole shape
 from aspose.slides_foss import Hyperlink
 
 portion = shape.text_frame.paragraphs[0].portions[0]
-portion.portion_format.hyperlink_click = "https://example.com/report"
-shape.hyperlink_mouse_over = Hyperlink("https://example.com", tooltip="Home")
+portion.portion_format.hyperlink_click = Hyperlink("https://example.com/report")
+link = Hyperlink("https://example.com")
+link.tooltip = "Home"
+shape.hyperlink_mouse_over = link
+shape.hyperlink_click = Hyperlink(pres.slides[1])   # jump to another slide
 ```
 
-Assigning `None` removes the link and the relationship it owns. A string is accepted as shorthand for
-a `Hyperlink` with no tooltip.
+Assigning `None` removes the link and the relationship it owns. The setters take a `Hyperlink`, not
+a string. `tooltip` and `target_frame` can be set before or after the link is assigned, including on
+the link a getter returns, and the change reaches the file.
 
 ### Group shapes
 

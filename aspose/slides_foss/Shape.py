@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from .IEffectFormat import IEffectFormat
     from .IFillFormat import IFillFormat
     from .IHyperlink import IHyperlink
+    from .IHyperlinkManager import IHyperlinkManager
     from .IImage import IImage
     from .ILineFormat import ILineFormat
     from .IPresentation import IPresentation
@@ -547,12 +548,14 @@ class Shape(StrictAttributes, IShape, ISlideComponent, IPresentationComponent, I
     def hyperlink_click(self) -> IHyperlink:
         """Returns or sets the hyperlink followed when the shape is clicked. Read/write ."""
         from ._internal.pptx.hyperlinks import get_hyperlink
-        return get_hyperlink(self._get_c_nv_pr(), self._slide_part, Elements.A_HLINK_CLICK)
+        return get_hyperlink(self._get_c_nv_pr(), self._slide_part, Elements.A_HLINK_CLICK,
+                             self._parent_slide)
 
     @hyperlink_click.setter
     def hyperlink_click(self, value):
         from ._internal.pptx.hyperlinks import set_hyperlink
-        set_hyperlink(self._get_c_nv_pr(), self._slide_part, Elements.A_HLINK_CLICK, value)
+        set_hyperlink(self._get_c_nv_pr(), self._slide_part, Elements.A_HLINK_CLICK, value,
+                      self._parent_slide)
         if self._slide_part:
             self._slide_part.save()
 
@@ -560,14 +563,24 @@ class Shape(StrictAttributes, IShape, ISlideComponent, IPresentationComponent, I
     def hyperlink_mouse_over(self) -> IHyperlink:
         """Returns or sets the hyperlink followed when the pointer rests on the shape. Read/write ."""
         from ._internal.pptx.hyperlinks import get_hyperlink
-        return get_hyperlink(self._get_c_nv_pr(), self._slide_part, Elements.A_HLINK_HOVER)
+        return get_hyperlink(self._get_c_nv_pr(), self._slide_part, Elements.A_HLINK_HOVER,
+                             self._parent_slide)
 
     @hyperlink_mouse_over.setter
     def hyperlink_mouse_over(self, value):
         from ._internal.pptx.hyperlinks import set_hyperlink
-        set_hyperlink(self._get_c_nv_pr(), self._slide_part, Elements.A_HLINK_HOVER, value)
+        set_hyperlink(self._get_c_nv_pr(), self._slide_part, Elements.A_HLINK_HOVER, value,
+                      self._parent_slide)
         if self._slide_part:
             self._slide_part.save()
+
+    @property
+    def hyperlink_manager(self) -> IHyperlinkManager:
+        """Hyperlinks manager Read-only ."""
+        from .HyperlinkManager import HyperlinkManager
+        manager = HyperlinkManager()
+        manager._init_internal(self)
+        return manager
 
     @property
     def name(self) -> str:

@@ -89,6 +89,8 @@ from .IHeadingPair import IHeadingPair
 from .Hyperlink import Hyperlink
 from .IHyperlink import IHyperlink
 from .IHyperlinkContainer import IHyperlinkContainer
+from .HyperlinkManager import HyperlinkManager
+from .IHyperlinkManager import IHyperlinkManager
 from .IImage import IImage
 from .IImageCollection import IImageCollection
 from .ILayoutSlide import ILayoutSlide
@@ -345,6 +347,8 @@ __all__ = [
     'Hyperlink',
     'IHyperlink',
     'IHyperlinkContainer',
+    'HyperlinkManager',
+    'IHyperlinkManager',
     'IImage',
     'IImageCollection',
     'ILayoutSlide',

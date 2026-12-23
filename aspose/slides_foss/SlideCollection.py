@@ -561,6 +561,9 @@ class SlideCollection(BaseCollection, ISlideCollection):
         part_name = slide._part_name
         rel_id = slide._slide_ref.rel_id
 
+        # Links to the slide from the rest of the presentation go with it.
+        self._remove_links_to(part_name, slide)
+
         # Delete slide parts from the package
         SlidePart.delete(self._package, part_name)
 
@@ -574,6 +577,22 @@ class SlideCollection(BaseCollection, ISlideCollection):
 
         # Remove from internal list
         self._slides.pop(index)
+
+    def _remove_links_to(self, part_name: str, removed) -> None:
+        """Remove hyperlinks that jump to ``part_name`` from slides, layouts and masters."""
+        from ._internal.pptx.hyperlinks import remove_links_to_part
+        from .Presentation import Presentation
+        parts = [s._slide_part for s in self._slides if s is not removed]
+        presentation = self._presentation
+        if isinstance(presentation, Presentation):
+            presentation._ensure_layout_slides_parsed()
+            layouts = (presentation._layout_slides_map or {}).values()
+            masters = (presentation._master_slides_map or {}).values()
+            parts += [layout._layout_part for layout in layouts]
+            parts += [master._master_part for master in masters]
+        for part in parts:
+            if part is not None:
+                remove_links_to_part(part, part_name)
 
     def index_of(self, slide) -> int:
         if not hasattr(self, '_slides'):

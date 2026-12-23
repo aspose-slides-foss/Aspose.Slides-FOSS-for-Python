@@ -9,6 +9,7 @@ if TYPE_CHECKING:
     from .IBasePortionFormat import IBasePortionFormat
     from .IHyperlink import IHyperlink
     from .IHyperlinkContainer import IHyperlinkContainer
+    from .IHyperlinkManager import IHyperlinkManager
 
 class PortionFormat(BasePortionFormat, IPortionFormat):
     """This class contains the text portion formatting properties. Unlike , all properties of this class are writeable."""
@@ -18,19 +19,31 @@ class PortionFormat(BasePortionFormat, IPortionFormat):
     @property
     def hyperlink_click(self) -> IHyperlink:
         """Returns or sets the hyperlink followed on a mouse click. Read/write ."""
-        return get_hyperlink(self._rpr_element, self._slide_part, Elements.A_HLINK_CLICK)
+        return get_hyperlink(self._rpr_element, self._slide_part, Elements.A_HLINK_CLICK,
+                             self._parent_slide)
 
     @hyperlink_click.setter
     def hyperlink_click(self, value):
-        set_hyperlink(self._rpr_element, self._slide_part, Elements.A_HLINK_CLICK, value)
+        set_hyperlink(self._rpr_element, self._slide_part, Elements.A_HLINK_CLICK, value,
+                      self._parent_slide)
         self._save()
 
     @property
     def hyperlink_mouse_over(self) -> IHyperlink:
         """Returns or sets the hyperlink followed on a mouse over. Read/write ."""
-        return get_hyperlink(self._rpr_element, self._slide_part, Elements.A_HLINK_MOUSE_OVER)
+        return get_hyperlink(self._rpr_element, self._slide_part, Elements.A_HLINK_MOUSE_OVER,
+                             self._parent_slide)
 
     @hyperlink_mouse_over.setter
     def hyperlink_mouse_over(self, value):
-        set_hyperlink(self._rpr_element, self._slide_part, Elements.A_HLINK_MOUSE_OVER, value)
+        set_hyperlink(self._rpr_element, self._slide_part, Elements.A_HLINK_MOUSE_OVER, value,
+                      self._parent_slide)
         self._save()
+
+    @property
+    def hyperlink_manager(self) -> IHyperlinkManager:
+        """Hyperlinks manager Read-only ."""
+        from .HyperlinkManager import HyperlinkManager
+        manager = HyperlinkManager()
+        manager._init_internal(self)
+        return manager

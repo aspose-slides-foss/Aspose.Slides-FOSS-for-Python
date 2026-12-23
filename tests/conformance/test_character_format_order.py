@@ -21,7 +21,7 @@ import itertools
 
 import pytest
 
-from aspose.slides_foss import FontData
+from aspose.slides_foss import FontData, Hyperlink
 from aspose.slides_foss.drawing import Color
 
 from .harness import child_names
@@ -72,7 +72,7 @@ def _apply_with_effect(portion_format, operation):
     elif operation == "latin_font":
         portion_format.latin_font = FontData("Verdana")
     elif operation == "hyperlink":
-        portion_format.hyperlink_click = "https://example.com/"
+        portion_format.hyperlink_click = Hyperlink("https://example.com/")
     else:  # pragma: no cover - guards a typo in the parametrisation
         raise AssertionError("unknown operation %r" % operation)
 

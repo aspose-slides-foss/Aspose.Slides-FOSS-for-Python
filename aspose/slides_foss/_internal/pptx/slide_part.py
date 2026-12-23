@@ -488,6 +488,9 @@ class SlidePart:
         # Track old rId -> new rId mapping for updating XML references
         rid_mapping: dict[str, str] = {}
 
+        # Links to slides that cannot follow the clone into another package
+        dropped_links: set[str] = set()
+
         # Process each relationship from source
         same_package = source_package is dest_package
         for rel in source_rels.get_all_relationships():
@@ -507,6 +510,21 @@ class SlidePart:
                 )
                 new_rid = dest_rels.add_relationship(rel.type, relative_target)
                 rid_mapping[rel.id] = new_rid
+
+            elif rel.type == REL_TYPES['slide']:
+                # A hyperlink to a slide.  In the same presentation the clone
+                # jumps to the same slide; another presentation does not have
+                # that slide, so the link is dropped.
+                if same_package:
+                    target_path = SlidePart._resolve_target_static(source_part_name, rel.target)
+                    new_rid = dest_rels.add_relationship(
+                        rel.type,
+                        SlidePart._compute_relative_target(dest_part_name, target_path),
+                        target_mode=rel.target_mode,
+                    )
+                    rid_mapping[rel.id] = new_rid
+                else:
+                    dropped_links.add(rel.id)
 
             elif rel.target_mode == 'External':
                 # External links (hyperlinks, etc.) - just copy the relationship
@@ -551,6 +569,9 @@ class SlidePart:
                     new_rid = dest_rels.add_relationship(rel.type, relative_target)
 
                 rid_mapping[rel.id] = new_rid
+
+        from .hyperlinks import remove_links_with_ids
+        remove_links_with_ids(dest_root, dropped_links)
 
         # Update all r:id and r:embed references in the cloned XML
         SlidePart._update_rid_references(dest_root, rid_mapping)

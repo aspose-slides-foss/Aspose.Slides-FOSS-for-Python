@@ -61,8 +61,9 @@ raise, and files this version writes are not byte-identical to the ones the last
   `ppt/threadedComments/` and `ppt/authors.xml`, alongside the classic list, which is still written
   for older readers with its replies linked through the `p15:threadingInfo` extension.
 - **Source-incompatible:** `IHyperlinkContainer` was an empty abstract base class and now declares
-  `hyperlink_click` and `hyperlink_mouse_over` as abstract properties. A third-party class inheriting
-  from it without defining both no longer instantiates — at construction, not at assignment, which is
+  `hyperlink_click`, `hyperlink_mouse_over` and `hyperlink_manager` as abstract properties, and
+  `IHyperlink` declares `target_slide`. A third-party class inheriting from either without defining
+  them all no longer instantiates — at construction, not at assignment, which is
   the point: the interface now states what implementing it means.
 - **Transitions introduced in PowerPoint 2010 and later are written inside `mc:AlternateContent`**,
   as PowerPoint writes them. The 35 transition types whose element is outside the ECMA-376
@@ -79,6 +80,11 @@ raise, and files this version writes are not byte-identical to the ones the last
   itself shows it. A file an earlier version wrote with `ORBIT` or `ROTATE` — the bare `p14:orbit`
   or `p14:rotate` element — now reads as `TransitionType.NONE`, matching PowerPoint, which showed no
   transition for those files.
+- **Hyperlink setters take only a `Hyperlink`, and its constructor has no `tooltip` or
+  `target_frame` keyword.** On an earlier commit, `hyperlink_click` and `hyperlink_mouse_over`
+  accepted a plain URL string, and `Hyperlink(url, tooltip=…, target_frame=…)` took both as
+  keywords. Neither form is part of the API this library implements. A string now raises `TypeError` — write `Hyperlink("https://…")` — and the tooltip
+  and frame are set through the properties: `link.tooltip = "…"`, `link.target_frame = "…"`.
 
 ### Added
 
@@ -99,6 +105,30 @@ raise, and files this version writes are not byte-identical to the ones the last
   `p:cNvPr` for a shape, where `CT_NonVisualDrawingProps` names the mouse-over element
   `a:hlinkHover`. Each carries an `r:id` resolving to an external relationship in the owning part's
   `.rels`. Assigning `None` removes the element and the relationship together.
+- **Hyperlinks that jump to another slide.** `Hyperlink(slide)` links to a slide of the same
+  presentation, and `Hyperlink.target_slide` returns it — the same `Slide` object
+  `presentation.slides` holds, including for links read from a file. The link is written with
+  `action="ppaction://hlinksldjump"` and an internal `slide` relationship; links from one slide to
+  the same target share one relationship, which is removed with the last link that uses it. Removing
+  a slide removes the links to it from the other slides, layouts and masters, and cloning a slide
+  keeps its slide links within the presentation but drops them when the clone goes to another
+  presentation, which does not have the target. Linking to a slide of *another* presentation raises
+  `ValueError`: a slide jump needs a relationship to a slide in the same file, and a jump without one
+  is a file PowerPoint has to repair. Clone the slide in with `slides.add_clone()` and link to the
+  clone instead. A `ppaction://hlinksldjump?num=N` link already in a file is still read, as slide N.
+- **`HyperlinkManager`**, through `shape.hyperlink_manager` and `portion_format.hyperlink_manager`,
+  with `set_external_hyperlink_click(url)` and `set_internal_hyperlink_click(slide)`. Each sets the
+  click link and returns it; `set_internal_hyperlink_click(None)` sets a link that does nothing
+  (`ppaction://noaction`).
+- `Hyperlink(None)` and `Hyperlink("")` give a link without a target, written as a bare
+  `a:hlinkClick`. A link read from a file reports `external_url` as `None` when it has no URL, and
+  `tooltip` and `target_frame` as `""` when the file does not set them.
+- **`Hyperlink.tooltip` and `Hyperlink.target_frame` are settable**, written as the `tooltip` and
+  `tgtFrame` attributes of the link element. A change reaches the file whether it is made before
+  the link is assigned or after — through the object that was assigned, through the link a getter
+  or `HyperlinkManager` returns, and on every shape the same object was assigned to. Setting `""` or
+  `None` removes the attribute. A link object that has since been replaced on its shape no longer
+  changes the file.
 - **A conformance test suite** — 335 tests that write a file through the public API, open it as a ZIP
   archive and assert on the XML inside, never asking the library to read its own output back. See
   `tests/conformance/README.md`.
@@ -205,8 +235,8 @@ raise, and files this version writes are not byte-identical to the ones the last
 
 Not defects, and not scheduled: rendering and conversion of any kind (PDF, HTML, XPS, images), the
 binary `.ppt` family, OpenDocument, SmartArt, OLE objects, mathematical text, VBA macros, digital
-signatures, encryption, action settings other than external hyperlinks, presentation sections, and a
-public API for the slide size. The README lists these with the detail.
+signatures, encryption, action settings other than external hyperlinks and jumps to a slide, and
+presentation sections. The README lists these with the detail.
 
 `three_d_format.depth` writes the shape's z position (`a:sp3d/@z`), which PowerPoint does not show
 as extrusion depth. Extrusion depth is a separate setting, `three_d_format.extrusion_height`

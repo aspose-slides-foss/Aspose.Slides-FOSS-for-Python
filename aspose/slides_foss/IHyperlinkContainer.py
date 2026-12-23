@@ -3,6 +3,7 @@ from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from .IHyperlink import IHyperlink
+    from .IHyperlinkManager import IHyperlinkManager
 
 class IHyperlinkContainer(ABC):
     """Represents an object that can carry hyperlinks."""
@@ -26,3 +27,8 @@ class IHyperlinkContainer(ABC):
     @abstractmethod
     def hyperlink_mouse_over(self, value) -> None:
         ...
+
+    @property
+    @abstractmethod
+    def hyperlink_manager(self) -> IHyperlinkManager:
+        """Hyperlinks manager Read-only ."""

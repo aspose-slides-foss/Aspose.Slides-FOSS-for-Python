@@ -82,10 +82,15 @@ flowchart TD
 - Format text at the character, paragraph, and frame level with `TextFrame`, `Paragraph`, and
   `Portion`, including bullet formatting through `BulletFormat` and tri-state boolean properties
   (`font_bold`, `font_italic`) via `NullableBool`.
-- Attach an external hyperlink, with an optional tooltip, to a single text portion
-  (`portion_format.hyperlink_click`) or to a whole shape, including a "mouse over" variant
-  (`shape.hyperlink_mouse_over`), through `Hyperlink`; assigning `None` removes the link and the
-  relationship it owns. See [Installation](#installation) — this needs the from-source install.
+- Attach a hyperlink — to a web page, `Hyperlink("https://…")`, or to another slide,
+  `Hyperlink(slide)` — to a single text portion (`portion_format.hyperlink_click`) or to a whole
+  shape, including a "mouse over" variant (`shape.hyperlink_mouse_over`), or set a click link through
+  `hyperlink_manager.set_external_hyperlink_click(url)` /
+  `set_internal_hyperlink_click(slide)`. `Hyperlink.target_slide` reads the target slide back;
+  assigning `None` removes the link and the relationship it owns, and removing a slide removes the
+  links to it. A link can jump only to a slide of its own presentation; a slide of another
+  presentation raises `ValueError`. Set `link.tooltip` and `link.target_frame` before or after
+  assigning the link. See [Installation](#installation) — this needs the from-source install.
 - Build charts with 74 chart types via `ChartType`, backed by an embedded `ChartDataWorkbook` for
   series and category data, plus trendlines, error bars, legends, titles, data labels, and
   markers.
@@ -966,7 +971,8 @@ The following are not implemented, and the API member is absent rather than pres
 - SmartArt, OLE objects, and mathematical text are not yet implemented and raise
   `NotImplementedError`.
 - VBA macros and digital signatures are not yet implemented.
-- Action settings other than external hyperlinks are not yet implemented.
+- Action settings other than external hyperlinks and jumps to a slide (next/previous slide, end
+  show, run a program or macro, play a sound) are not yet implemented.
 - `TextAnimation.add_effect` is explicitly stubbed and raises `NotImplementedError`.
 - **Presentation sections**: `Presentation.sections` does not exist.
 - **Slide size**: a new deck is 16:9 widescreen, `960 × 540` points, as the bundled template
