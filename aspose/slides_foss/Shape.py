@@ -386,19 +386,21 @@ class Shape(StrictAttributes, IShape, ISlideComponent, IPresentationComponent, I
         # Try p:xfrm (graphic frames like tables, charts)
         return xml_element.find(f"{NS.P}xfrm")
 
-    def _get_ph_element(self) -> Optional[ET._Element]:
-        """The <p:ph> element of this shape, or None if it is not a placeholder."""
+    def _get_nv_pr(self) -> Optional[ET._Element]:
+        """The <p:nvPr> element of this shape, whatever kind of shape it is."""
         if self._xml_element is None:
             return None
-        # Check all nvXxxPr variants for <p:nvPr><p:ph>
         for nv_name in [f"{NS.P}nvSpPr", f"{NS.P}nvPicPr", f"{NS.P}nvGraphicFramePr",
                         f"{NS.P}nvGrpSpPr", f"{NS.P}nvCxnSpPr"]:
             nv_elem = self._xml_element.find(nv_name)
             if nv_elem is not None:
-                nv_pr = nv_elem.find(f"{NS.P}nvPr")
-                if nv_pr is not None:
-                    return nv_pr.find(f"{NS.P}ph")
+                return nv_elem.find(f"{NS.P}nvPr")
         return None
+
+    def _get_ph_element(self) -> Optional[ET._Element]:
+        """The <p:ph> element of this shape, or None if it is not a placeholder."""
+        nv_pr = self._get_nv_pr()
+        return nv_pr.find(f"{NS.P}ph") if nv_pr is not None else None
 
     def _get_placeholder_info(self) -> Optional[tuple[Optional[str], str]]:
         """Get (type, idx) from <p:ph> element if this shape is a placeholder."""
@@ -603,6 +605,55 @@ class Shape(StrictAttributes, IShape, ISlideComponent, IPresentationComponent, I
         from .Placeholder import Placeholder
         ph = self._get_ph_element()
         return Placeholder._for_element(ph) if ph is not None else None
+
+    def add_placeholder(self, placeholder_to_copy_from: IPlaceholder) -> IPlaceholder:
+        """Adds a new placeholder if there is no and sets placeholder properties to a specified one.
+
+        The shape takes the type, index, orientation and size of
+        ``placeholder_to_copy_from``, which may belong to any slide, layout,
+        master or presentation; a shape that already is a placeholder has its
+        placeholder changed in place. The shape's own position, size and content
+        are kept. A shape inside a group cannot be a placeholder.
+
+        :param placeholder_to_copy_from: Placeholder to copy content from.
+        :returns: The shape's placeholder.
+        """
+        from .IPlaceholder import IPlaceholder
+        from .Placeholder import Placeholder
+        if not isinstance(placeholder_to_copy_from, IPlaceholder):
+            raise TypeError('placeholder_to_copy_from must be a placeholder, not %s'
+                            % type(placeholder_to_copy_from).__name__)
+        if self.is_grouped:
+            raise RuntimeError('Grouped shape cannot be a placeholder.')
+        nv_pr = self._get_nv_pr()
+        if nv_pr is None:
+            raise RuntimeError('Shape has no XML element')
+        ph = nv_pr.find(f"{NS.P}ph")
+        if ph is None:
+            ph = ET.Element(f"{NS.P}ph")
+            nv_pr.insert(0, ph)  # p:ph comes first in p:nvPr
+        Placeholder._write(ph, placeholder_to_copy_from)
+        if self._slide_part:
+            self._slide_part.save()
+        return Placeholder._for_element(ph)
+
+    def remove_placeholder(self) -> None:
+        """Defines that this shape isn't a placeholder.
+
+        Only the placeholder goes; the shape keeps its own properties, and
+        nothing it inherited from the layout is copied into it, so a shape
+        that took its position from the layout has none of its own after this.
+        Does nothing on a shape that is not a placeholder.
+        """
+        nv_pr = self._get_nv_pr()
+        if nv_pr is None:
+            return
+        ph = nv_pr.find(f"{NS.P}ph")
+        if ph is None:
+            return
+        nv_pr.remove(ph)
+        if self._slide_part:
+            self._slide_part.save()
 
     @property
     def name(self) -> str:

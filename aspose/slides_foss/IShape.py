@@ -28,6 +28,16 @@ class IShape(ISlideComponent, IPresentationComponent, IHyperlinkContainer, ABC):
         """Returns the placeholder for a shape. Read-only ."""
         ...
 
+    @abstractmethod
+    def add_placeholder(self, placeholder_to_copy_from: IPlaceholder) -> IPlaceholder:
+        """Adds a new placeholder if there is no and sets placeholder properties to a specified one."""
+        ...
+
+    @abstractmethod
+    def remove_placeholder(self) -> None:
+        """Defines that this shape isn't a placeholder."""
+        ...
+
     @property
     def custom_data(self) -> ICustomData:
         """Returns the shape's custom data. Read-only ."""

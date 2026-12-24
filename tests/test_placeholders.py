@@ -293,3 +293,274 @@ def test_is_text_holder_on_layouts_and_masters():
             for shape in layout.shapes:
                 assert shape.is_text_holder == (shape.placeholder is not None)
         assert all(s.is_text_holder for s in pres.masters[0].shapes)
+
+
+# ------------------------------------------------------------ add_placeholder
+
+def _ph_xml(path, name, part="ppt/slides/slide1.xml"):
+    """The <p:nvPr> of the shape called ``name`` in a saved file, as text."""
+    import re
+    xml = zipfile.ZipFile(path).read(part).decode("utf-8")
+    match = re.search(r'name="%s".*?(<p:nvPr\s*/>|<p:nvPr[^>]*>.*?</p:nvPr>)' % re.escape(name), xml, re.S)
+    return re.sub(r">\s+<", "><", match.group(1))
+
+
+def _picture(pres, slide, x=0, y=0, width=10, height=10):
+    from conftest import create_test_png
+    return slide.shapes.add_picture_frame(ShapeType.RECTANGLE, x, y, width, height,
+                                          pres.images.add_image(create_test_png()))
+
+
+def test_picture_takes_over_an_empty_picture_placeholder(tmp_pptx):
+    pres = Presentation()
+    slide = pres.slides.add_empty_slide(_layout(pres, "Picture with Caption"))
+    empty = next(s for s in slide.shapes if s.placeholder and s.placeholder.type == PlaceholderType.PICTURE)
+    frame = _picture(pres, slide, empty.x, empty.y, empty.width, empty.height)
+    assert frame.placeholder is None and frame.is_text_holder is False
+
+    returned = frame.add_placeholder(empty.placeholder)
+
+    assert returned == frame.placeholder
+    assert returned != empty.placeholder
+    assert _describe(frame) == _describe(empty)
+    assert frame.is_text_holder is True
+    assert (frame.x, frame.y, frame.width, frame.height) == (empty.x, empty.y, empty.width, empty.height)
+    slide.shapes.remove(empty)
+    pictures = [s for s in slide.shapes if s.placeholder and s.placeholder.type == PlaceholderType.PICTURE]
+    assert pictures == [frame]
+
+    reloaded = tmp_pptx(pres)
+    shapes = reloaded.slides[1].shapes
+    pictures = [s for s in shapes if s.placeholder and s.placeholder.type == PlaceholderType.PICTURE]
+    assert len(pictures) == 1
+    assert type(pictures[0]).__name__ == "PictureFrame"
+    assert pictures[0].placeholder.index == 1
+    reloaded.dispose()
+
+
+@pytest.mark.parametrize("source_ph, written", [
+    ('<p:ph type="title" idx="100"/>', '<p:ph type="title" idx="100"/>'),
+    ('<p:ph type="pic" idx="115"/>', '<p:ph type="pic" idx="115"/>'),
+    ('<p:ph type="obj" idx="108"/>', '<p:ph idx="108"/>'),
+    ('<p:ph/>', '<p:ph/>'),
+    ('<p:ph type="body" idx="4294967295"/>', '<p:ph type="body" idx="4294967295"/>'),
+    ('<p:ph type="body" idx="-1"/>', '<p:ph type="body" idx="4294967295"/>'),
+    ('<p:ph type="body" idx="4294967296"/>', '<p:ph type="body"/>'),
+    ('<p:ph type="body" orient="vert" sz="quarter" idx="7"/>', '<p:ph type="body" orient="vert" sz="quarter" idx="7"/>'),
+    ('<p:ph type="obj" orient="horz" sz="half" idx="8"/>', '<p:ph sz="half" idx="8"/>'),
+    ('<p:ph type="pic" idx="4" hasCustomPrompt="0"/>', '<p:ph type="pic" idx="4"/>'),
+    ('<p:ph type="pic" idx="5" hasCustomPrompt="true"/>', '<p:ph type="pic" idx="5" hasCustomPrompt="1"/>'),
+    ('<p:ph type="body" idx="40" hasCustomPrompt="1"><p:extLst><p:ext uri="{X}"/></p:extLst></p:ph>',
+     '<p:ph type="body" idx="40" hasCustomPrompt="1"/>'),
+])
+def test_add_placeholder_writes_what_the_source_reads_as(tmp_path, source_ph, written):
+    pres = _open_with(tmp_path, [("source", source_ph), ("target", "")])
+    shapes = {s.name: s for s in pres.slides[0].shapes}
+    shapes["target"].add_placeholder(shapes["source"].placeholder)
+    assert _describe(shapes["target"]) == _describe(shapes["source"])
+    out = tmp_path / "out.pptx"
+    pres.save(str(out), SaveFormat.PPTX)
+    pres.dispose()
+    assert _ph_xml(out, "target") == "<p:nvPr>%s</p:nvPr>" % written
+
+
+def test_add_placeholder_changes_an_existing_placeholder_in_place(tmp_path):
+    pres = _open_with(tmp_path, [
+        ("source", '<p:ph type="pic" idx="3"/>'),
+        ("target", '<p:ph type="body" orient="vert" sz="quarter" idx="9" hasCustomPrompt="1">'
+                   '<p:extLst><p:ext uri="{T}"/></p:extLst></p:ph>'),
+    ])
+    shapes = {s.name: s for s in pres.slides[0].shapes}
+    before = shapes["target"].placeholder
+    returned = shapes["target"].add_placeholder(shapes["source"].placeholder)
+    assert returned == before
+    assert (before.type, before.index, before.orientation, before.size) == (
+        PlaceholderType.PICTURE, 3, Orientation.HORIZONTAL, PlaceholderSize.FULL)
+    out = tmp_path / "out.pptx"
+    pres.save(str(out), SaveFormat.PPTX)
+    pres.dispose()
+    assert _ph_xml(out, "target") == '<p:nvPr><p:ph type="pic" idx="3"><p:extLst><p:ext uri="{T}"/></p:extLst></p:ph></p:nvPr>'
+
+
+def test_add_placeholder_goes_first_in_nvpr_and_keeps_the_rest(tmp_path):
+    ext = '<p:extLst><p:ext uri="{X}"/></p:extLst>'
+    pres = _open_with(tmp_path, [("source", '<p:ph type="body" idx="2"/>'), ("target", ext)])
+    shapes = {s.name: s for s in pres.slides[0].shapes}
+    shapes["target"].add_placeholder(shapes["source"].placeholder)
+    out = tmp_path / "out.pptx"
+    pres.save(str(out), SaveFormat.PPTX)
+    pres.dispose()
+    assert _ph_xml(out, "target") == '<p:nvPr><p:ph type="body" idx="2"/>%s</p:nvPr>' % ext
+
+
+def test_add_placeholder_leaves_the_source_alone(tmp_path):
+    pres = _open_with(tmp_path, [("source", '<p:ph type="body" orient="vert" idx="2"/>'), ("target", "")])
+    shapes = {s.name: s for s in pres.slides[0].shapes}
+    source = shapes["source"].placeholder
+    shapes["target"].add_placeholder(source)
+    shapes["source"].add_placeholder(source)  # copying a placeholder onto itself changes nothing
+    assert (source.type, source.index, source.orientation) == (PlaceholderType.BODY, 2, Orientation.VERTICAL)
+    assert shapes["target"].placeholder != source
+    pres.dispose()
+
+
+def test_add_placeholder_on_every_shape_kind(tmp_pptx):
+    pres = Presentation()
+    slide = pres.slides.add_empty_slide(_layout(pres, "Title and Content"))
+    source = slide.shapes[1].placeholder
+    shapes = slide.shapes
+    kinds = [
+        shapes.add_auto_shape(ShapeType.RECTANGLE, 0, 0, 10, 10),
+        _picture(pres, slide),
+        shapes.add_table(0, 0, [50], [20]),
+        shapes.add_connector(ShapeType.STRAIGHT_CONNECTOR1, 0, 0, 10, 10),
+        shapes.add_group_shape(),
+    ]
+    for shape in kinds:
+        shape.add_placeholder(source)
+        assert _describe(shape) == (PlaceholderType.OBJECT, 1, Orientation.HORIZONTAL, PlaceholderSize.FULL)
+    reloaded = tmp_pptx(pres)
+    described = [_describe(s) for s in reloaded.slides[1].shapes][2:]
+    assert described == [(PlaceholderType.OBJECT, 1, Orientation.HORIZONTAL, PlaceholderSize.FULL)] * len(kinds)
+    reloaded.dispose()
+
+
+def test_add_placeholder_from_a_layout_a_master_or_another_presentation(tmp_pptx):
+    pres = Presentation()
+    slide = pres.slides[0]
+    from_layout = slide.shapes.add_auto_shape(ShapeType.RECTANGLE, 0, 0, 10, 10)
+    from_layout.add_placeholder(_layout(pres, "Title Slide").shapes[0].placeholder)
+    from_master = slide.shapes.add_auto_shape(ShapeType.RECTANGLE, 0, 0, 10, 10)
+    from_master.add_placeholder(pres.masters[0].shapes[1].placeholder)
+    from_other = slide.shapes.add_auto_shape(ShapeType.RECTANGLE, 0, 0, 10, 10)
+    with Presentation() as other:
+        other_slide = other.slides.add_empty_slide(_layout(other, "Title and Content"))
+        from_other.add_placeholder(other_slide.shapes[0].placeholder)
+    assert from_layout.placeholder.type == PlaceholderType.CENTERED_TITLE
+    assert (from_master.placeholder.type, from_master.placeholder.index) == (PlaceholderType.BODY, 1)
+    assert from_other.placeholder.type == PlaceholderType.TITLE
+    reloaded = tmp_pptx(pres)
+    assert [_describe(s)[0] for s in reloaded.slides[0].shapes] == [
+        PlaceholderType.CENTERED_TITLE, PlaceholderType.BODY, PlaceholderType.TITLE]
+    reloaded.dispose()
+
+
+def test_add_placeholder_on_a_layout_shape(tmp_pptx):
+    pres = Presentation()
+    layout = _layout(pres, "Blank")
+    shape = layout.shapes.add_auto_shape(ShapeType.RECTANGLE, 0, 0, 10, 10)
+    shape.add_placeholder(_layout(pres, "Picture with Caption").shapes[1].placeholder)
+    reloaded = tmp_pptx(pres)
+    added = _layout(reloaded, "Blank").shapes[-1]
+    assert (added.placeholder.type, added.placeholder.index) == (PlaceholderType.PICTURE, 1)
+    reloaded.dispose()
+
+
+def test_a_grouped_shape_cannot_be_a_placeholder(tmp_path):
+    pres = _open_with(tmp_path, [], extra=_OTHER_KINDS)
+    slide = pres.slides[0]
+    group = next(s for s in slide.shapes if s.name == "group_ph")
+    source = group.placeholder
+    child = group.shapes[0]
+    with pytest.raises(RuntimeError, match="Grouped shape cannot be a placeholder"):
+        child.add_placeholder(source)
+    assert child.placeholder.type == PlaceholderType.BODY  # unchanged
+    new_child = group.shapes.add_auto_shape(ShapeType.RECTANGLE, 0, 0, 10, 10)
+    with pytest.raises(RuntimeError, match="Grouped shape cannot be a placeholder"):
+        new_child.add_placeholder(source)
+    assert new_child.placeholder is None
+    pres.dispose()
+
+
+@pytest.mark.parametrize("argument", [None, "title", PlaceholderType.TITLE])
+def test_add_placeholder_needs_a_placeholder(argument):
+    with Presentation() as pres:
+        shape = pres.slides[0].shapes.add_auto_shape(ShapeType.RECTANGLE, 0, 0, 10, 10)
+        with pytest.raises(TypeError, match="must be a placeholder"):
+            shape.add_placeholder(argument)
+        assert shape.placeholder is None
+
+
+# ------------------------------------------------------------ remove_placeholder
+
+def test_remove_placeholder_makes_the_shape_an_ordinary_shape(tmp_pptx):
+    pres = Presentation()
+    slide = pres.slides.add_empty_slide(_layout(pres, "Title and Content"))
+    title = slide.shapes[0]
+    title.text_frame.text = "Hello"
+    before = title.placeholder
+    title.remove_placeholder()
+    assert title.placeholder is None
+    assert title.is_text_holder is False
+    assert title.text_frame.text == "Hello"
+    # A Placeholder read earlier keeps what it read.
+    assert (before.type, before.index) == (PlaceholderType.TITLE, 0)
+    reloaded = tmp_pptx(pres)
+    shape = reloaded.slides[1].shapes[0]
+    assert (shape.name, shape.placeholder, shape.text_frame.text) == ("Title 1", None, "Hello")
+    reloaded.dispose()
+
+
+def test_remove_placeholder_does_not_copy_the_inherited_position():
+    with Presentation() as pres:
+        slide = pres.slides.add_empty_slide(_layout(pres, "Title and Content"))
+        title = slide.shapes[0]
+        assert title.width > 0
+        title.remove_placeholder()
+        assert (title.x, title.y, title.width, title.height) == (0, 0, 0, 0)
+
+
+def test_remove_placeholder_keeps_the_rest_of_nvpr(tmp_path):
+    ext = '<p:extLst><p:ext uri="{X}"/></p:extLst>'
+    pres = _open_with(tmp_path, [("with_ext", '<p:ph type="body" idx="2"/>' + ext)])
+    shape = next(s for s in pres.slides[0].shapes if s.name == "with_ext")
+    shape.remove_placeholder()
+    out = tmp_path / "out.pptx"
+    pres.save(str(out), SaveFormat.PPTX)
+    pres.dispose()
+    assert _ph_xml(out, "with_ext") == "<p:nvPr>%s</p:nvPr>" % ext
+
+
+def test_remove_placeholder_on_a_shape_that_is_not_one_does_nothing(tmp_path):
+    pres = _open_with(tmp_path, [("plain", "")])
+    shape = next(s for s in pres.slides[0].shapes if s.name == "plain")
+    shape.remove_placeholder()
+    shape.remove_placeholder()
+    assert shape.placeholder is None
+    pres.dispose()
+
+
+def test_remove_placeholder_on_every_shape_kind_and_a_group_child(tmp_path, tmp_pptx):
+    pres = _open_with(tmp_path, [], extra=_OTHER_KINDS)
+    shapes = {s.name: s for s in pres.slides[0].shapes}
+    child = shapes["group_ph"].shapes[0]
+    for shape in (shapes["pic_ph"], shapes["connector_ph"], shapes["group_ph"], child):
+        shape.remove_placeholder()
+        assert shape.placeholder is None
+    reloaded = tmp_pptx(pres)
+    assert [s.placeholder for s in reloaded.slides[0].shapes] == [None, None, None]
+    assert reloaded.slides[0].shapes[2].shapes[0].placeholder is None
+    reloaded.dispose()
+
+
+def test_remove_placeholder_on_layout_and_master_shapes(tmp_pptx):
+    pres = Presentation()
+    _layout(pres, "Title Slide").shapes[0].remove_placeholder()
+    pres.masters[0].shapes[0].remove_placeholder()
+    reloaded = tmp_pptx(pres)
+    assert _layout(reloaded, "Title Slide").shapes[0].placeholder is None
+    assert reloaded.masters[0].shapes[0].placeholder is None
+    reloaded.dispose()
+
+
+def test_add_after_remove_placeholder(tmp_pptx):
+    pres = Presentation()
+    slide = pres.slides.add_empty_slide(_layout(pres, "Title and Content"))
+    body = slide.shapes[1]
+    source = slide.shapes[0].placeholder
+    body.remove_placeholder()
+    body.add_placeholder(source)
+    assert body.placeholder.type == PlaceholderType.TITLE
+    reloaded = tmp_pptx(pres)
+    assert reloaded.slides[1].shapes[1].placeholder.type == PlaceholderType.TITLE
+    reloaded.dispose()

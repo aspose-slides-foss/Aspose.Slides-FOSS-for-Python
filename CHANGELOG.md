@@ -64,8 +64,9 @@ raise, and files this version writes are not byte-identical to the ones the last
   `hyperlink_click`, `hyperlink_mouse_over` and `hyperlink_manager` as abstract properties, and
   `IHyperlink` declares `target_slide`. A third-party class inheriting from either without defining
   them all no longer instantiates — at construction, not at assignment, which is
-  the point: the interface now states what implementing it means. Likewise `IShape.placeholder` and
-  `IShape.is_text_holder` are now abstract.
+  the point: the interface now states what implementing it means. Likewise `IShape.placeholder`,
+  `IShape.is_text_holder` and the new `IShape.add_placeholder` and `IShape.remove_placeholder` are
+  abstract.
 - **Transitions introduced in PowerPoint 2010 and later are written inside `mc:AlternateContent`**,
   as PowerPoint writes them. The 35 transition types whose element is outside the ECMA-376
   namespace — Vortex, Ripple, Cube, Curtains, Morph and the rest of the `p14`, `p15` and `p159`
@@ -153,6 +154,38 @@ raise, and files this version writes are not byte-identical to the ones the last
   shape of any kind — a picture, chart or table placeholder included — whether or not it holds any
   text; a shape that is not a placeholder is never one, however much text it contains, so
   `shape.is_text_holder == (shape.placeholder is not None)`.
+- **`Shape.add_placeholder(placeholder)` makes a shape a placeholder.** It copies the type, index,
+  orientation and size of another placeholder, so a picture added over an empty picture
+  placeholder can take its place before the empty one is removed:
+
+  ```python
+  empty = next(s for s in slide.shapes
+               if s.placeholder and s.placeholder.type == PlaceholderType.PICTURE)
+  frame = slide.shapes.add_picture_frame(ShapeType.RECTANGLE, empty.x, empty.y,
+                                         empty.width, empty.height, image)
+  frame.add_placeholder(empty.placeholder)
+  slide.shapes.remove(empty)
+  ```
+
+  Before, a shape could not be made a placeholder, so the picture stayed a separate shape and the
+  placeholder stayed empty. The source may be a placeholder of any slide, layout, master or
+  presentation, and is not changed; its custom-prompt flag is copied too, but not the elements
+  inside its `p:ph`. Values are written as the source reads them, leaving out the schema defaults.
+  The shape keeps its own position, size and content, and any shape kind can take a placeholder,
+  on a slide, layout or master. On a shape that already is a placeholder, the placeholder is changed
+  in place, and a `Placeholder` read from it earlier shows the new values. The method returns the
+  shape's placeholder. A shape inside a group cannot be a placeholder: that raises `RuntimeError`.
+  An argument that is not a placeholder, `None` included, raises `TypeError` and leaves the shape
+  unchanged. The method does not check that PowerPoint accepts the result, and PowerPoint refuses to
+  open a file with a connector or a group that is a placeholder, or with a header or slide-image
+  placeholder on a slide: those two types belong on notes and handout pages.
+- **`Shape.remove_placeholder()` makes a placeholder an ordinary shape.** Only the placeholder goes:
+  the shape keeps its name, text and everything it sets itself, on a slide, layout or master, a
+  group's children included. Nothing it inherited from the layout is copied into it, so a shape that
+  took its position from the layout — a slide's title, typically — has no position of its own
+  afterwards and reads as 0, 0, 0 × 0; set `x`, `y`, `width` and `height` if it should stay where it
+  was. A `Placeholder` read before keeps its values. On a shape that is not a placeholder it does
+  nothing.
 - **A conformance test suite** — 335 tests that write a file through the public API, open it as a ZIP
   archive and assert on the XML inside, never asking the library to read its own output back. See
   `tests/conformance/README.md`.

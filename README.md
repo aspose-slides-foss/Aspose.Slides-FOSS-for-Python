@@ -96,6 +96,9 @@ flowchart TD
   `size` (`PlaceholderSize`) — for a placeholder on a slide, layout, master or notes slide, and
   `None` for any other shape, so a slide's title or body can be found by looping over its shapes.
   `shape.is_text_holder` is `True` for exactly those placeholder shapes, whatever text they hold.
+  `shape.add_placeholder(other.placeholder)` makes a shape take over another placeholder's type,
+  index, orientation and size, so a picture can replace an empty picture placeholder;
+  `shape.remove_placeholder()` makes a placeholder an ordinary shape.
 - Build charts with 74 chart types via `ChartType`, backed by an embedded `ChartDataWorkbook` for
   series and category data, plus trendlines, error bars, legends, titles, data labels, and
   markers.

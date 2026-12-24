@@ -34,6 +34,10 @@ _SIZES = {'full': PlaceholderSize.FULL, 'half': PlaceholderSize.HALF,
           'quarter': PlaceholderSize.QUARTER}
 
 
+_TYPE_CODES = {value: code for code, value in _TYPES.items()}
+_SIZE_CODES = {value: code for code, value in _SIZES.items()}
+
+
 class Placeholder(StrictAttributes, IPlaceholder):
     """Represents a placeholder on a slide.
 
@@ -77,6 +81,28 @@ class Placeholder(StrictAttributes, IPlaceholder):
             return int(self._ph.get('idx', '0')) % 2 ** 32
         except ValueError:
             return 0
+
+    @staticmethod
+    def _write(ph: ET._Element, source: IPlaceholder) -> None:
+        """Make ``ph`` describe the same placeholder as ``source``.
+
+        The values are those ``source`` reads as, each left out when it is
+        the schema default. Other attributes and the children of ``ph`` stay.
+        """
+        values = [
+            ('type', _TYPE_CODES[source.type] if source.type != PlaceholderType.OBJECT else None),
+            ('orient', 'vert' if source.orientation == Orientation.VERTICAL else None),
+            ('sz', _SIZE_CODES[source.size] if source.size != PlaceholderSize.FULL else None),
+            ('idx', str(source.index) if source.index else None),
+            ('hasCustomPrompt', '1' if isinstance(source, Placeholder)
+             and source._ph.get('hasCustomPrompt') in ('1', 'true') else None),
+        ]
+        # Values are read before any attribute changes, so ph may be source's own element.
+        for name, _ in values:
+            ph.attrib.pop(name, None)
+        for name, value in values:
+            if value is not None:
+                ph.set(name, value)
 
     def __eq__(self, other: object) -> bool:
         if isinstance(other, Placeholder):
