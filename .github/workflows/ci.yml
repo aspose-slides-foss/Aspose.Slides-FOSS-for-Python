@@ -33,19 +33,12 @@ jobs:
       # Every Python version pyproject.toml claims: requires-python is >=3.10
       # and the classifiers name 3.10 through 3.14. A version dropped from this
       # matrix has to be dropped from those claims at the same time.
-      # macOS runs the two newest versions only: hosted macOS runners were
-      # repeatedly not assigned to the 3.10, 3.11 and 3.12 jobs, which then
-      # failed without running. Linux and Windows cover those versions.
+      # macOS is not in the matrix: hosted macOS runners were repeatedly not
+      # assigned to the jobs, which then failed without running. The package is
+      # pure Python and its one dependency, lxml, ships macOS wheels.
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
         python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
-        exclude:
-          - os: macos-latest
-            python-version: "3.10"
-          - os: macos-latest
-            python-version: "3.11"
-          - os: macos-latest
-            python-version: "3.12"
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

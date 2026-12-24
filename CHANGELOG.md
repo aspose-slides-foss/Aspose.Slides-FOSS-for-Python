@@ -231,8 +231,7 @@ raise, and files this version writes are not byte-identical to the ones the last
 - **A source distribution whose tests can actually be run.** setuptools collected `tests/test_*.py`
   by itself but not `conftest.py`, not the conformance suite and not the binary fixtures, so the
   sdist shipped a suite that could not even be collected.
-- **Continuous integration** — the full suite on Linux and Windows across Python 3.10 to 3.14 and
-  on macOS with Python 3.13 and 3.14,
+- **Continuous integration** — the full suite on Linux and Windows across Python 3.10 to 3.14,
   a `mypy` run that fails if the error count rises above the recorded baseline, then a build of both
   distributions, `twine check --strict`, an assertion that the wheel and sdist contain the data files
   and the documents the metadata and the README imply, a second run of the suite against the
