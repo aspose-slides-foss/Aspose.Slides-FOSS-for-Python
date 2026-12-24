@@ -47,8 +47,10 @@ def create_shape(xml_element: ET._Element, slide_part: 'SlidePart', parent_slide
         # Shape (AutoShape)
         shape = AutoShape()
     elif tag == f"{NS.P}pic":
-        # Picture frame
-        shape = PictureFrame()
+        # A picture frame, or a video frame when its p:nvPr names a video file
+        from ...VideoFrame import VideoFrame
+        is_video = xml_element.find(f"{NS.P}nvPicPr/{NS.P}nvPr/{NS.A}videoFile") is not None
+        shape = (VideoFrame if is_video else PictureFrame)()
     elif tag == f"{NS.P}grpSp":
         # Group shape
         shape = GroupShape()

@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from .IGlobalLayoutSlideCollection import IGlobalLayoutSlideCollection
     from .IImage import IImage
     from .IImageCollection import IImageCollection
+    from .IVideoCollection import IVideoCollection
     from .IMasterSlideCollection import IMasterSlideCollection
     from .INotesSize import INotesSize
     from .ISlideCollection import ISlideCollection
@@ -264,6 +265,17 @@ class Presentation(StrictAttributes, IPresentation, IPresentationComponent):
             self._images = ImageCollection()
             self._images._init_internal(self._opc_package)
         return self._images
+
+    @property
+    def videos(self) -> IVideoCollection:
+        """Returns the collection of all embedded video files in the presentation. Read-only ."""
+        if getattr(self, '_videos', None) is None:
+            from .VideoCollection import VideoCollection
+            if self._opc_package is None:
+                raise RuntimeError('The presentation has been disposed')
+            self._videos = VideoCollection()
+            self._videos._init_internal(self._opc_package)
+        return self._videos
 
     @property
     def master_theme(self) -> IMasterTheme:

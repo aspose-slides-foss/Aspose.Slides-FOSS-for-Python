@@ -21,12 +21,18 @@ class ImageCollection(IImageCollection):
         from .PPImage import PPImage
         from ._internal.pptx.image_utils import guess_content_type
 
+        from ._internal.opc import ContentTypesManager
+
         self._package = package
         self._images: list[PPImage] = []
+        content_types = ContentTypesManager(package)
 
-        # Scan ppt/media/ for image files
+        # Scan ppt/media/ for image files; video and audio files share the folder
         for part_name in sorted(package.get_part_names()):
             if part_name.startswith('ppt/media/'):
+                declared = content_types.get_content_type(part_name) or ''
+                if declared.startswith(('video/', 'audio/')):
+                    continue
                 image_data = package.get_part(part_name)
                 if image_data:
                     content_type = guess_content_type(image_data)

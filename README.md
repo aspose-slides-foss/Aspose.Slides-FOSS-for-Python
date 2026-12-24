@@ -129,6 +129,9 @@ flowchart TD
 - Embed images from a file, bytes, or stream with `Images.from_file()` / `Images.from_stream()`,
   or add one directly to a slide with `ImageCollection.add_image()`, which accepts image bytes or
   a file-like object — not a file path; open the file yourself and pass the handle or its bytes.
+- Embed videos with `presentation.videos.add_video()` and place them on a slide with
+  `add_video_frame()`; set the picture shown before playback through the frame's
+  `picture_format`. A video in a loaded deck reads as a `VideoFrame`.
 - Export presentation text to Markdown in 24 flavor dialects through `SaveFormat.MD` and
   `MarkdownSaveOptions`, carrying over text frames, tables, lists, headings, comments, and chart
   data.
@@ -302,6 +305,24 @@ with slides.Presentation() as prs:
         image = prs.images.add_image(fh)      # or add_image(fh.read())
     prs.slides[0].shapes.add_picture_frame(ShapeType.RECTANGLE, 50, 50, 300, 200, image)
     prs.save("picture.pptx", SaveFormat.PPTX)
+```
+
+### Embed a Video
+
+`add_video` takes the video's bytes, or a stream and a `LoadingStreamBehavior`. The frame shows a
+plain cover until you give it a picture:
+
+```python
+import aspose.slides_foss as slides
+from aspose.slides_foss.export import SaveFormat
+
+with slides.Presentation() as prs:
+    with open("clip.mp4", "rb") as fh:
+        video = prs.videos.add_video(fh.read())
+    frame = prs.slides[0].shapes.add_video_frame(50, 50, 320, 240, video)
+    with open("cover.png", "rb") as fh:
+        frame.picture_format.picture.image = prs.images.add_image(fh.read())
+    prs.save("video.pptx", SaveFormat.PPTX)
 ```
 
 ### Add Speaker Notes
@@ -982,6 +1003,9 @@ The following are not implemented, and the API member is absent rather than pres
 - SmartArt, OLE objects, and mathematical text are not yet implemented and raise
   `NotImplementedError`.
 - VBA macros and digital signatures are not yet implemented.
+- Video playback settings (play mode, volume, looping, trimming, captions) and linked videos are
+  not yet implemented; an embedded video plays when clicked, at PowerPoint's default volume.
+  Audio frames are not implemented.
 - Action settings other than external hyperlinks and jumps to a slide (next/previous slide, end
   show, run a program or macro, play a sound) are not yet implemented.
 - `TextAnimation.add_effect` is explicitly stubbed and raises `NotImplementedError`.

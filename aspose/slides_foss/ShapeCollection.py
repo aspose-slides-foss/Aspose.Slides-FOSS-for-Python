@@ -1,5 +1,5 @@
 from __future__ import annotations
-from typing import overload, TYPE_CHECKING, Any, Optional
+from typing import overload, TYPE_CHECKING, Any, Optional, cast
 import lxml.etree as ET
 from .IShapeCollection import IShapeCollection
 from ._internal.pptx.constants import NS, Elements
@@ -11,6 +11,7 @@ if TYPE_CHECKING:
     from .IPictureFrame import IPictureFrame
     from .IShape import IShape
     from .ITable import ITable
+    from .IVideoFrame import IVideoFrame
     from .Shape import Shape
     from ._internal.pptx.slide_part import SlidePart
 
@@ -672,6 +673,38 @@ class ShapeCollection(BaseCollection, IShapeCollection):
 
     def insert_picture_frame(self, index, shape_type, x, y, width, height, image) -> IPictureFrame:
         return self._add_picture_frame_impl(index, shape_type, x, y, width, height, image)
+
+    def add_video_frame(self, x, y, width, height, video) -> IVideoFrame:
+        """Creates a new video frame and adds it to the end of the collection.
+
+        ``video`` is a video of ``presentation.videos``; the frame shows a
+        default cover picture until one is set through ``picture_format``.
+        """
+        from .ShapeType import ShapeType
+        from .VideoFrame import VideoFrame, _video_of
+        from ._internal.pptx.video_utils import default_cover_emf, link_video
+        presentation = self._parent_slide.presentation if self._parent_slide is not None else None
+        if presentation is None or self._slide_part is None:
+            raise RuntimeError("Cannot add shape: the collection belongs to no presentation")
+        video_obj = _video_of(presentation, video)
+        cover = presentation.images.add_image(default_cover_emf())
+        frame = self._add_picture_frame_impl(None, ShapeType.RECTANGLE, x, y, width, height, cover)
+        pic = cast('Shape', frame)._xml_element
+        if pic is None:
+            raise RuntimeError("Cannot add shape: the picture frame has no XML element")
+        nv_pic_pr = pic.find(f'{NS.P}nvPicPr')
+        c_nv_pr = nv_pic_pr.find(Elements.C_NV_PR)
+        c_nv_pr.set('name', 'New video')
+        ET.SubElement(c_nv_pr, f'{NS.A}hlinkClick', action='ppaction://media')
+        c_nv_pic_pr = nv_pic_pr.find(f'{NS.P}cNvPicPr')
+        for lock in c_nv_pic_pr.findall(f'{NS.A}picLocks'):
+            c_nv_pic_pr.remove(lock)
+        link_video(self._slide_part, nv_pic_pr.find(f'{NS.P}nvPr'), video_obj._collection._store(video_obj))
+        self._save()
+        video_frame = VideoFrame()
+        video_frame._init_internal(pic, self._slide_part, self._parent_slide)
+        self._element_to_shape[id(pic)] = video_frame
+        return video_frame
 
     def _add_picture_frame_impl(self, index, shape_type, x: float, y: float,
                                  width: float, height: float, image) -> IPictureFrame:

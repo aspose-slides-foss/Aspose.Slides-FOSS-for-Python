@@ -19,6 +19,7 @@ from .LineCapStyle import LineCapStyle
 from .LineDashStyle import LineDashStyle
 from .LineJoinStyle import LineJoinStyle
 from .LineStyle import LineStyle
+from .LoadingStreamBehavior import LoadingStreamBehavior
 from .MaterialPresetType import MaterialPresetType
 from .NullableBool import NullableBool
 from .NumberedBulletStyle import NumberedBulletStyle
@@ -142,6 +143,9 @@ from .ITextFrame import ITextFrame
 from .ITextFrameFormat import ITextFrameFormat
 from .IThreeDFormat import IThreeDFormat
 from .IThreeDParamSource import IThreeDParamSource
+from .IVideo import IVideo
+from .IVideoCollection import IVideoCollection
+from .IVideoFrame import IVideoFrame
 
 # Concrete classes
 from .AdjustValue import AdjustValue
@@ -224,6 +228,9 @@ from .TableFormat import TableFormat
 from .TextFrame import TextFrame
 from .TextFrameFormat import TextFrameFormat
 from .ThreeDFormat import ThreeDFormat
+from .Video import Video
+from .VideoCollection import VideoCollection
+from .VideoFrame import VideoFrame
 
 
 # Subpackages
@@ -282,6 +289,7 @@ __all__ = [
     'LineDashStyle',
     'LineJoinStyle',
     'LineStyle',
+    'LoadingStreamBehavior',
     'MaterialPresetType',
     'NullableBool',
     'NumberedBulletStyle',
@@ -404,6 +412,9 @@ __all__ = [
     'ITextFrameFormat',
     'IThreeDFormat',
     'IThreeDParamSource',
+    'IVideo',
+    'IVideoCollection',
+    'IVideoFrame',
     # Concrete classes
     'AdjustValue',
     'AdjustValueCollection',
@@ -485,6 +496,9 @@ __all__ = [
     'TextFrame',
     'TextFrameFormat',
     'ThreeDFormat',
+    'Video',
+    'VideoCollection',
+    'VideoFrame',
     # Subpackages
     'animation',
     'charts',

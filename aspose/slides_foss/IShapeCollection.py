@@ -9,6 +9,7 @@ if TYPE_CHECKING:
     from .IPictureFrame import IPictureFrame
     from .IShape import IShape
     from .ITable import ITable
+    from .IVideoFrame import IVideoFrame
 
 class IShapeCollection(ABC):
     """Represents a collection of shapes."""
@@ -130,6 +131,10 @@ class IShapeCollection(ABC):
     def add_picture_frame(self, shape_type, x, y, width, height, image) -> IPictureFrame:
         ...
     def insert_picture_frame(self, index, shape_type, x, y, width, height, image) -> IPictureFrame:
+        ...
+    @abstractmethod
+    def add_video_frame(self, x, y, width, height, video) -> IVideoFrame:
+        """Creates a new video frame and adds it to the end of the collection."""
         ...
     def add_table(self, x, y, column_widths, row_heights) -> ITable:
         ...

@@ -66,7 +66,7 @@ raise, and files this version writes are not byte-identical to the ones the last
   them all no longer instantiates — at construction, not at assignment, which is
   the point: the interface now states what implementing it means. Likewise `IShape.placeholder`,
   `IShape.is_text_holder` and the new `IShape.add_placeholder` and `IShape.remove_placeholder` are
-  abstract.
+  abstract, and so are the new `IPresentation.videos` and `IShapeCollection.add_video_frame`.
 - **Transitions introduced in PowerPoint 2010 and later are written inside `mc:AlternateContent`**,
   as PowerPoint writes them. The 35 transition types whose element is outside the ECMA-376
   namespace — Vortex, Ripple, Cube, Curtains, Morph and the rest of the `p14`, `p15` and `p159`
@@ -186,6 +186,34 @@ raise, and files this version writes are not byte-identical to the ones the last
   afterwards and reads as 0, 0, 0 × 0; set `x`, `y`, `width` and `height` if it should stay where it
   was. A `Placeholder` read before keeps its values. On a shape that is not a placeholder it does
   nothing.
+- **Video frames: `Presentation.videos.add_video()` embeds a video and
+  `ShapeCollection.add_video_frame()` places it on a slide.** The picture shown before playback is
+  the frame's picture, set through `picture_format`:
+
+  ```python
+  with open("clip.mp4", "rb") as fh:
+      video = prs.videos.add_video(fh.read())
+  frame = prs.slides[0].shapes.add_video_frame(50, 50, 320, 240, video)
+  with open("cover.png", "rb") as fh:
+      frame.picture_format.picture.image = prs.images.add_image(fh.read())
+  ```
+
+  Before, a video could not be added, and a video in a loaded deck came back as a plain
+  `PictureFrame`; it now reads as a `VideoFrame` whose `embedded_video` is a `Video` of
+  `presentation.videos`, with its `content_type` and `binary_data`. `add_video` takes `bytes`, a
+  stream with a `LoadingStreamBehavior`, or a `Video`, from this presentation or another, whose
+  data it copies; adding data the collection already holds returns the video already there. The
+  content type is read from the data: MP4 and QuickTime (`video/mp4`), Windows Media
+  (`video/x-ms-wmv`) and AVI (`video/avi`) are recognised, anything else is stored as
+  `video/unknown`, which PowerPoint opens but may not play. `frame.embedded_video = other` changes
+  the video. A video is written into the file only once a frame shows it, and two frames of one
+  video share its data. A frame given no cover shows a vector picture saying "No Image". A
+  video of another presentation, given to `add_video_frame` or to `embedded_video`, raises
+  `RuntimeError` until it is added to this one; anything that is not a `Video`, `None` included,
+  raises `TypeError`. Not implemented: playback settings (play mode, volume, looping, rewinding,
+  full screen, hiding), trimming, captions and linked videos. No playback timing is written, so
+  PowerPoint plays a new frame when it is clicked, at its default volume. A linked video in a
+  loaded deck reads as a `VideoFrame` whose `embedded_video` is `None`.
 - **A conformance test suite** — 335 tests that write a file through the public API, open it as a ZIP
   archive and assert on the XML inside, never asking the library to read its own output back. See
   `tests/conformance/README.md`.
@@ -219,6 +247,9 @@ raise, and files this version writes are not byte-identical to the ones the last
 
 ### Fixed
 
+- **`presentation.images` no longer lists the video and audio files of a deck.** They share
+  `ppt/media/` with the pictures, and were listed as images with the content type
+  `application/octet-stream`.
 - **Graphic frames lock correctly.** The element was written as `a:graphicFrameLocking`, which is the
   name of the *type*, not of the element `CT_NonVisualGraphicFrameProperties` accepts. Every table
   and every chart was schema-invalid, and because PowerPoint tolerates an unknown element and
