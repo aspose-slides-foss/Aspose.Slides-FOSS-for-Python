@@ -71,11 +71,11 @@ Publishing the release starts `publish.yml`, which:
 
 1. checks, before anything is built, that the tag names the version in
    `pyproject.toml` and that PyPI does not already have that version;
-2. runs `ci.yml` in full — the whole test suite on Linux, Windows and macOS
-   across Python 3.10 to 3.14, a `mypy` run against the recorded baseline, then
-   a build, `twine check --strict`, an inventory of the wheel and sdist
-   contents, a run of the suite against the installed wheel, and a CycloneDX
-   SBOM;
+2. runs `ci.yml` in full — the whole test suite on Linux and Windows across
+   Python 3.10 to 3.14 and on macOS with 3.13 and 3.14, a `mypy` run against
+   the recorded baseline, then a build, `twine check --strict`, an inventory
+   of the wheel and sdist contents, a run of the suite against the installed
+   wheel, and a CycloneDX SBOM;
 3. downloads the distributions those jobs produced — the release uploads the
    artefact that was tested, not a rebuild;
 4. checks the release tag against the built version, which is the last thing

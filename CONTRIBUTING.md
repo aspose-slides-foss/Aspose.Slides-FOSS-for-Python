@@ -236,10 +236,12 @@ reasoning behind them:
 
 ## Continuous integration
 
-Every push and pull request runs the full suite on `ubuntu-latest`, `windows-latest` and
-`macos-latest` against Python 3.10, 3.11, 3.12, 3.13 and 3.14 — fifteen jobs, the whole cross product
-of what the packaging metadata claims. `requires-python` is `>=3.10` and the classifiers name those
-five versions; anything dropped from the matrix has to be dropped from those claims at the same time.
+Every push and pull request runs the full suite on `ubuntu-latest` and `windows-latest` against
+Python 3.10, 3.11, 3.12, 3.13 and 3.14, and on `macos-latest` against 3.13 and 3.14 — twelve jobs,
+covering every version the packaging metadata claims. `requires-python` is `>=3.10` and the
+classifiers name those five versions; a version dropped from the matrix has to be dropped from those
+claims at the same time. macOS runs only the two newest versions because hosted macOS runners were
+repeatedly not assigned to the 3.10, 3.11 and 3.12 jobs, which then failed without running.
 
 A second job then builds the sdist and the wheel, runs `twine check --strict`, asserts that the
 distributions contain the data files and the documents the metadata and the README imply, **installs

@@ -177,7 +177,8 @@ environment.
 - Python 3.10 or later (`requires-python = ">=3.10"` in `pyproject.toml`). Pure Python — there is
   nothing to compile.
 - Continuous integration runs the full test suite on Python 3.10, 3.11, 3.12, 3.13, and 3.14, on
-  Linux, Windows, and macOS — fifteen jobs, and a release is gated on all of them passing.
+  Linux and Windows, and on Python 3.13 and 3.14 on macOS — twelve jobs, and a release is gated
+  on all of them passing.
 
 ### Development Dependencies
 
