@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING, Any, Optional
 import lxml.etree as ET
 from .ISequenceCollection import ISequenceCollection
 from .._internal.base_collection import BaseCollection
-from .._internal.pptx.constants import Elements
+from .._internal.pptx.constants import NS, Elements
 
 if TYPE_CHECKING:
     from .ISequence import ISequence
@@ -63,8 +63,12 @@ class SequenceCollection(BaseCollection, ISequenceCollection):
         shape_id = str(shape_trigger.unique_id) if hasattr(shape_trigger, 'unique_id') else '0'
         id_base = self._slide_part.next_ctn_id()
 
-        # Build interactive <p:seq>
-        seq_elem = ET.SubElement(root_child_tn, Elements.P_SEQ, concurrent='1', nextAc='seek')
+        # Build interactive <p:seq>, after the other sequences and before the
+        # media nodes of the slide's sounds and videos
+        seq_elem = ET.Element(Elements.P_SEQ, concurrent='1', nextAc='seek')
+        media = [i for i, child in enumerate(root_child_tn)
+                 if child.tag in (f'{NS.P}audio', f'{NS.P}video')]
+        root_child_tn.insert(media[0] if media else len(root_child_tn), seq_elem)
         seq_ctn = ET.SubElement(seq_elem, Elements.P_C_TN,
                                  id=str(id_base),
                                  restart='whenNotActive',

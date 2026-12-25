@@ -10,6 +10,7 @@ if TYPE_CHECKING:
     from .IShape import IShape
     from .ITable import ITable
     from .IVideoFrame import IVideoFrame
+    from .IAudioFrame import IAudioFrame
 
 class IShapeCollection(ABC):
     """Represents a collection of shapes."""
@@ -135,6 +136,19 @@ class IShapeCollection(ABC):
     @abstractmethod
     def add_video_frame(self, x, y, width, height, video) -> IVideoFrame:
         """Creates a new video frame and adds it to the end of the collection."""
+        ...
+
+    @overload
+    def add_audio_frame_embedded(self, x, y, width, height, audio_stream) -> IAudioFrame:
+        ...
+
+    @overload
+    def add_audio_frame_embedded(self, x, y, width, height, audio) -> IAudioFrame:
+        ...
+
+    @abstractmethod
+    def add_audio_frame_embedded(self, *args, **kwargs) -> IAudioFrame:
+        """Creates a new audio frame and adds it to the end of the collection."""
         ...
     def add_table(self, x, y, column_widths, row_heights) -> ITable:
         ...

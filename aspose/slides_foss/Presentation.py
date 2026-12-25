@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from .IGlobalLayoutSlideCollection import IGlobalLayoutSlideCollection
     from .IImage import IImage
     from .IImageCollection import IImageCollection
+    from .IAudioCollection import IAudioCollection
     from .IVideoCollection import IVideoCollection
     from .IMasterSlideCollection import IMasterSlideCollection
     from .INotesSize import INotesSize
@@ -265,6 +266,17 @@ class Presentation(StrictAttributes, IPresentation, IPresentationComponent):
             self._images = ImageCollection()
             self._images._init_internal(self._opc_package)
         return self._images
+
+    @property
+    def audios(self) -> IAudioCollection:
+        """Returns the collection of all embedded audio files in the presentation. Read-only ."""
+        if getattr(self, '_audios', None) is None:
+            from .AudioCollection import AudioCollection
+            if self._opc_package is None:
+                raise RuntimeError('The presentation has been disposed')
+            self._audios = AudioCollection()
+            self._audios._init_internal(self._opc_package)
+        return self._audios
 
     @property
     def videos(self) -> IVideoCollection:

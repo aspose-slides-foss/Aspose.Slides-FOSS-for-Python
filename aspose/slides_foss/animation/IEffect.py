@@ -1,6 +1,6 @@
 from __future__ import annotations
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:
     from .AfterAnimationType import AfterAnimationType
@@ -80,7 +80,7 @@ class IEffect(ABC):
         ...
     @property
     @abstractmethod
-    def sound(self) -> IAudio:
+    def sound(self) -> Optional[IAudio]:
         """Defined embedded sound for effect. Read/write ."""
         ...
     @sound.setter

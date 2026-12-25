@@ -31,11 +31,11 @@ class VideoFrame(PictureFrame, IVideoFrame):
 
         None for a video linked to a file outside the presentation.
         """
-        from ._internal.pptx.video_utils import video_part_name
+        from ._internal.pptx.media_utils import media_part_name
         nv_pr = self._nv_pr()
         if nv_pr is None or self._slide_part is None:
             return None
-        part_name = video_part_name(self._slide_part, nv_pr)
+        part_name = media_part_name(self._slide_part, nv_pr, 'video')
         if part_name is None:
             return None
         for video in self.presentation.videos.as_i_collection:
@@ -45,12 +45,12 @@ class VideoFrame(PictureFrame, IVideoFrame):
 
     @embedded_video.setter
     def embedded_video(self, value: IVideo) -> None:
-        from ._internal.pptx.video_utils import link_video
+        from ._internal.pptx.media_utils import link_media
         nv_pr = self._nv_pr()
         if nv_pr is None or self._slide_part is None:
             raise RuntimeError('Video frame has no XML element')
         video = _video_of(self.presentation, value)
-        link_video(self._slide_part, nv_pr, video._collection._store(video))
+        link_media(self._slide_part, nv_pr, video._collection._store(video), 'video')
         self._slide_part.save()
 
     @property

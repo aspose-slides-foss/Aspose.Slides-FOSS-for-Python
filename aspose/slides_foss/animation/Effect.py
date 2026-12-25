@@ -199,7 +199,7 @@ class Effect(IEffect):
         return None
 
     @property
-    def sound(self) -> IAudio:
+    def sound(self) -> Optional[IAudio]:
         return None
 
     @sound.setter

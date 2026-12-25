@@ -9,6 +9,7 @@ import lxml.etree as ET
 from typing import Optional, TYPE_CHECKING
 
 from .constants import NS, Elements, NAMESPACES
+from .timing_part import TimingPartMixin
 from ..opc import RelationshipsManager
 from ..opc.relationships import REL_TYPES
 
@@ -56,7 +57,7 @@ _LAYOUT_TYPE_MAP = {
 }
 
 
-class LayoutSlidePart:
+class LayoutSlidePart(TimingPartMixin):
     """
     Manages a layout slide XML part (ppt/slideLayouts/slideLayoutN.xml).
 
@@ -143,7 +144,7 @@ class LayoutSlidePart:
     def save(self) -> None:
         """Save the layout slide XML back to the package."""
         xml_bytes = ET.tostring(
-            self._root,
+            self.serializable_root(),
             pretty_print=True,
             xml_declaration=True,
             encoding='UTF-8',

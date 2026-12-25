@@ -3,6 +3,7 @@ from typing import overload, TYPE_CHECKING, Any, Optional, cast
 import lxml.etree as ET
 from .IShapeCollection import IShapeCollection
 from ._internal.pptx.constants import NS, Elements
+from ._internal.pptx.timing_part import remove_animations_of, shape_ids
 
 if TYPE_CHECKING:
     from .IAutoShape import IAutoShape
@@ -12,6 +13,7 @@ if TYPE_CHECKING:
     from .IShape import IShape
     from .ITable import ITable
     from .IVideoFrame import IVideoFrame
+    from .IAudioFrame import IAudioFrame
     from .Shape import Shape
     from ._internal.pptx.slide_part import SlidePart
 
@@ -682,7 +684,8 @@ class ShapeCollection(BaseCollection, IShapeCollection):
         """
         from .ShapeType import ShapeType
         from .VideoFrame import VideoFrame, _video_of
-        from ._internal.pptx.video_utils import default_cover_emf, link_video
+        from ._internal.pptx.media_utils import link_media
+        from ._internal.pptx.video_utils import default_cover_emf
         presentation = self._parent_slide.presentation if self._parent_slide is not None else None
         if presentation is None or self._slide_part is None:
             raise RuntimeError("Cannot add shape: the collection belongs to no presentation")
@@ -699,12 +702,72 @@ class ShapeCollection(BaseCollection, IShapeCollection):
         c_nv_pic_pr = nv_pic_pr.find(f'{NS.P}cNvPicPr')
         for lock in c_nv_pic_pr.findall(f'{NS.A}picLocks'):
             c_nv_pic_pr.remove(lock)
-        link_video(self._slide_part, nv_pic_pr.find(f'{NS.P}nvPr'), video_obj._collection._store(video_obj))
+        link_media(self._slide_part, nv_pic_pr.find(f'{NS.P}nvPr'),
+                   video_obj._collection._store(video_obj), 'video')
         self._save()
         video_frame = VideoFrame()
         video_frame._init_internal(pic, self._slide_part, self._parent_slide)
         self._element_to_shape[id(pic)] = video_frame
         return video_frame
+
+    @overload
+    def add_audio_frame_embedded(self, x, y, width, height, audio_stream) -> IAudioFrame:
+        ...
+
+    @overload
+    def add_audio_frame_embedded(self, x, y, width, height, audio) -> IAudioFrame:
+        ...
+
+    def add_audio_frame_embedded(self, *args, **kwargs) -> IAudioFrame:
+        """Creates a new audio frame and adds it to the end of the collection.
+
+        The sound is a sound of ``presentation.audios``, or a stream, whose data
+        is added to ``presentation.audios``. The frame shows a speaker icon and
+        plays the sound when the icon is clicked until ``play_mode`` is set.
+        """
+        from .ShapeType import ShapeType
+        from .AudioFrame import AudioFrame, _audio_of
+        from ._internal.pptx.audio_utils import default_icon_emf, ensure_media_node
+        from ._internal.pptx.media_utils import link_media
+        names = ('x', 'y', 'width', 'height')
+        values = list(args)
+        for name in names[len(values):]:
+            if name not in kwargs:
+                raise TypeError('add_audio_frame_embedded() missing argument %r' % name)
+            values.append(kwargs.pop(name))
+        if len(values) == 4:
+            if len(kwargs) != 1 or next(iter(kwargs)) not in ('audio', 'audio_stream'):
+                raise TypeError('add_audio_frame_embedded() needs an audio or an audio_stream')
+            values.append(kwargs.popitem()[1])
+        if kwargs or len(values) != 5:
+            raise TypeError('add_audio_frame_embedded() takes x, y, width, height and an audio '
+                            'or an audio_stream')
+        x, y, width, height, source = values
+        presentation = self._parent_slide.presentation if self._parent_slide is not None else None
+        if presentation is None or self._slide_part is None:
+            raise RuntimeError("Cannot add shape: the collection belongs to no presentation")
+        if hasattr(source, 'read') and not isinstance(source, (bytes, bytearray)):
+            source = presentation.audios.add_audio(source)
+        audio = _audio_of(presentation, source)
+        icon = presentation.images.add_image(default_icon_emf())
+        frame = self._add_picture_frame_impl(None, ShapeType.RECTANGLE, x, y, width, height, icon)
+        pic = cast('Shape', frame)._xml_element
+        if pic is None:
+            raise RuntimeError("Cannot add shape: the picture frame has no XML element")
+        nv_pic_pr = pic.find(f'{NS.P}nvPicPr')
+        c_nv_pr = nv_pic_pr.find(Elements.C_NV_PR)
+        c_nv_pr.set('name', 'New Audio')
+        c_nv_pic_pr = nv_pic_pr.find(f'{NS.P}cNvPicPr')
+        for lock in c_nv_pic_pr.findall(f'{NS.A}picLocks'):
+            c_nv_pic_pr.remove(lock)
+        ET.SubElement(c_nv_pic_pr, f'{NS.A}picLocks', noRot='1', noChangeAspect='1')
+        link_media(self._slide_part, nv_pic_pr.find(f'{NS.P}nvPr'), audio._collection._store(audio), 'audio')
+        ensure_media_node(self._slide_part, c_nv_pr.get('id'))
+        self._save()
+        audio_frame = AudioFrame()
+        audio_frame._init_internal(pic, self._slide_part, self._parent_slide)
+        self._element_to_shape[id(pic)] = audio_frame
+        return audio_frame
 
     def _add_picture_frame_impl(self, index, shape_type, x: float, y: float,
                                  width: float, height: float, image) -> IPictureFrame:
@@ -1288,6 +1351,7 @@ class ShapeCollection(BaseCollection, IShapeCollection):
         if shape_elem in sp_tree:
             sp_tree.remove(shape_elem)
             self._element_to_shape.pop(id(shape_elem), None)
+            self._remove_animations_of(shape_ids(shape_elem))
             self._invalidate_cache()
             self._save()
         else:
@@ -1309,8 +1373,18 @@ class ShapeCollection(BaseCollection, IShapeCollection):
         for elem in elements_to_remove:
             sp_tree.remove(elem)
 
+        self._remove_animations_of(set().union(*(shape_ids(elem) for elem in elements_to_remove)))
         self._invalidate_cache()
         self._save()
+
+    def _remove_animations_of(self, spids: set) -> None:
+        """Drop the effects, interactive sequences and media nodes of removed
+        shapes: a timing tree pointing at a missing shape does not open."""
+        if self._slide_part is None or self._parent_slide is None:
+            return
+        if getattr(self._slide_part, 'timing_element', None) is None:
+            return
+        remove_animations_of(self._parent_slide.timeline, self._slide_part, spids)
 
     def __getitem__(self, index: int) -> IShape:
         """Get the shape at the specified index. Supports negative indices."""

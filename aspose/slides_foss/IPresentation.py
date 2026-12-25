@@ -4,6 +4,7 @@ from typing import overload, TYPE_CHECKING, Any
 from .IPresentationComponent import IPresentationComponent
 
 if TYPE_CHECKING:
+    from .IAudioCollection import IAudioCollection
     from .IVideoCollection import IVideoCollection
     from .IBaseSlide import IBaseSlide
     from .ICommentAuthorCollection import ICommentAuthorCollection
@@ -75,6 +76,12 @@ class IPresentation(IPresentationComponent, ABC):
     @property
     def images(self) -> IImageCollection:
         """Returns the collection of all images in the presentation. Read-only ."""
+        ...
+
+    @property
+    @abstractmethod
+    def audios(self) -> IAudioCollection:
+        """Returns the collection of all embedded audio files in the presentation. Read-only ."""
         ...
 
     @property

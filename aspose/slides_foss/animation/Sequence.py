@@ -207,6 +207,9 @@ class Sequence(ISequence):
             self._add_default_motion_behavior(effect_children, shape_id, id_base + 3,
                                                effect_type,
                                                paragraph_index=paragraph_index)
+        elif preset_class_str == 'mediacall':
+            self._add_media_command_behavior(effect_children, shape_id, id_base + 3,
+                                             effect_type)
 
         # Add <p:bldLst>/<p:bldP> entry
         # Emitted for path/entrance effects targeting the whole shape.
@@ -233,7 +236,7 @@ class Sequence(ISequence):
         child_tn = self._get_seq_child_tn_lst()
         click_groups = child_tn.findall(Elements.P_PAR)
         if not click_groups:
-            return '500'
+            return '0'  # nothing precedes the first effect
         # Look at the last click-group's last wrapper
         last_cg = click_groups[-1]
         last_cg_ctn = last_cg.find(Elements.P_C_TN)
@@ -271,7 +274,7 @@ class Sequence(ISequence):
                     # Effect's duration from animEffect/anim behavior
                     eff_child_tn = eff_ctn.find(Elements.P_CHILD_TN_LST)
                     if eff_child_tn is not None:
-                        for tag in (Elements.P_ANIM_EFFECT, Elements.P_ANIM):
+                        for tag in (Elements.P_ANIM_EFFECT, Elements.P_ANIM, Elements.P_CMD):
                             for bhvr in eff_child_tn.findall(tag):
                                 cb = bhvr.find(Elements.P_C_BHVR)
                                 if cb is not None:
@@ -445,6 +448,26 @@ class Sequence(ISequence):
         an1.text = 'ppt_x'
         an2 = ET.SubElement(attr_lst, Elements.P_ATTR_NAME)
         an2.text = 'ppt_y'
+
+    # The command a media effect sends to its audio or video, and how long it
+    # takes, in milliseconds.
+    _MEDIA_COMMANDS = {
+        'MediaPlay': ('playFrom(0.0)', '0'),
+        'MediaPause': ('togglePause', '1'),
+        'MediaStop': ('stop', '1'),
+    }
+
+    def _add_media_command_behavior(self, parent: ET._Element, shape_id: str,
+                                    ctn_id: int, effect_type) -> None:
+        """Add the <p:cmd> that makes a media effect play, pause or stop its shape."""
+        command = self._MEDIA_COMMANDS.get(effect_type.value)
+        if command is None:
+            return
+        cmd = ET.SubElement(parent, Elements.P_CMD, type='call', cmd=command[0])
+        cbhvr = ET.SubElement(cmd, Elements.P_C_BHVR)
+        ET.SubElement(cbhvr, Elements.P_C_TN, id=str(ctn_id), dur=command[1], fill='hold')
+        tgt_el = ET.SubElement(cbhvr, Elements.P_TGT_EL)
+        ET.SubElement(tgt_el, Elements.P_SP_TGT, spid=shape_id)
 
     # ------------------------------------------------------------------
     # Public API

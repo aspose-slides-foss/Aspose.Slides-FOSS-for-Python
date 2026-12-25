@@ -9,6 +9,7 @@ import lxml.etree as ET
 from typing import Optional, TYPE_CHECKING
 
 from .constants import NS, Elements, NAMESPACES
+from .timing_part import TimingPartMixin
 from ..opc import RelationshipsManager
 from ..opc.relationships import REL_TYPES
 
@@ -16,7 +17,7 @@ if TYPE_CHECKING:
     from ..opc import OpcPackage
 
 
-class MasterSlidePart:
+class MasterSlidePart(TimingPartMixin):
     """
     Manages a master slide XML part (ppt/slideMasters/slideMasterN.xml).
 
@@ -93,7 +94,7 @@ class MasterSlidePart:
     def save(self) -> None:
         """Save the master slide XML back to the package."""
         xml_bytes = ET.tostring(
-            self._root,
+            self.serializable_root(),
             pretty_print=True,
             xml_declaration=True,
             encoding='UTF-8',

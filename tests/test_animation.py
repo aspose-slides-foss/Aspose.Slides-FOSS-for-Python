@@ -752,3 +752,134 @@ class TestParagraphAnimation:
             # Shape-level effect should NOT match paragraph queries
             assert len(seq.get_effects_by_paragraph(paras[0])) == 0
             assert len(seq.get_effects_by_paragraph(paras[1])) == 0
+
+
+# ---------------------------------------------------------------------------
+# Empty sequences are not saved
+# ---------------------------------------------------------------------------
+
+def _slide_xml(path, index=1):
+    import zipfile
+    with zipfile.ZipFile(path) as package:
+        return package.read('ppt/slides/slide%d.xml' % index).decode('utf-8')
+
+
+class TestEmptyTimingNotSaved:
+    """A time node list may not be empty: a file holding one does not open in
+    PowerPoint, so sequences with nothing in them are left out on save."""
+
+    def _save(self, pres, tmp_path, name='empty.pptx'):
+        path = str(tmp_path / name)
+        pres.save(path, SaveFormat.PPTX)
+        return path
+
+    def test_reading_main_sequence_saves_no_timing(self, tmp_path):
+        with Presentation() as pres:
+            assert pres.slides[0].timeline.main_sequence.count == 0
+            path = self._save(pres, tmp_path)
+        assert '<p:timing' not in _slide_xml(path)
+
+    def test_removing_the_last_effect_saves_no_timing(self, tmp_path):
+        with Presentation() as pres:
+            slide = pres.slides[0]
+            shape = slide.shapes.add_auto_shape(ShapeType.RECTANGLE, 10, 10, 50, 50)
+            seq = slide.timeline.main_sequence
+            effect = seq.add_effect(shape, anim.EffectType.FADE, anim.EffectSubtype.NONE,
+                                    anim.EffectTriggerType.ON_CLICK)
+            seq.remove(effect)
+            path = self._save(pres, tmp_path)
+        xml = _slide_xml(path)
+        assert '<p:childTnLst/>' not in xml
+        assert '<p:bldLst/>' not in xml
+
+    def test_interactive_sequence_kept_without_the_empty_main_sequence(self, tmp_path):
+        with Presentation() as pres:
+            slide = pres.slides[0]
+            shape = slide.shapes.add_auto_shape(ShapeType.RECTANGLE, 10, 10, 50, 50)
+            slide.timeline.interactive_sequences.add(shape).add_effect(
+                shape, anim.EffectType.FADE, anim.EffectSubtype.NONE, anim.EffectTriggerType.ON_CLICK)
+            assert slide.timeline.main_sequence.count == 0
+            path = self._save(pres, tmp_path)
+        xml = _slide_xml(path)
+        assert 'nodeType="interactiveSeq"' in xml
+        assert 'nodeType="mainSeq"' not in xml
+        assert '<p:childTnLst/>' not in xml
+        with Presentation(path) as reopened:
+            assert reopened.slides[0].timeline.interactive_sequences.count == 1
+            assert reopened.slides[0].timeline.interactive_sequences[0].count == 1
+
+    def test_effects_added_after_a_save_are_saved(self, tmp_path):
+        with Presentation() as pres:
+            slide = pres.slides[0]
+            seq = slide.timeline.main_sequence
+            self._save(pres, tmp_path, 'first.pptx')
+            shape = slide.shapes.add_auto_shape(ShapeType.RECTANGLE, 10, 10, 50, 50)
+            seq.add_effect(shape, anim.EffectType.FADE, anim.EffectSubtype.NONE,
+                           anim.EffectTriggerType.ON_CLICK)
+            path = self._save(pres, tmp_path, 'second.pptx')
+        with Presentation(path) as reopened:
+            assert reopened.slides[0].timeline.main_sequence.count == 1
+
+    def test_cloned_slide_drops_the_empty_main_sequence(self, tmp_path):
+        with Presentation() as pres:
+            assert pres.slides[0].timeline.main_sequence.count == 0
+            pres.slides.add_clone(pres.slides[0])
+            path = self._save(pres, tmp_path)
+        assert '<p:childTnLst/>' not in _slide_xml(path, 2)
+
+
+# ---------------------------------------------------------------------------
+# Removing a shape removes its animation
+# ---------------------------------------------------------------------------
+
+class TestRemovingAnAnimatedShape:
+    """A timing tree pointing at a shape that is gone does not open in PowerPoint."""
+
+    def _fade(self, sequence, shape, trigger=anim.EffectTriggerType.ON_CLICK):
+        return sequence.add_effect(shape, anim.EffectType.FADE, anim.EffectSubtype.NONE, trigger)
+
+    def test_its_effects_go_and_the_others_stay(self, tmp_path):
+        with Presentation() as pres:
+            slide = pres.slides[0]
+            kept = slide.shapes.add_auto_shape(ShapeType.RECTANGLE, 0, 0, 50, 50)
+            gone = slide.shapes.add_auto_shape(ShapeType.ELLIPSE, 60, 0, 50, 50)
+            seq = slide.timeline.main_sequence
+            self._fade(seq, kept)
+            self._fade(seq, gone, anim.EffectTriggerType.WITH_PREVIOUS)
+            self._fade(seq, gone)
+            gone_id = gone.unique_id
+            slide.shapes.remove(gone)
+            assert seq.count == 1 and seq[0].target_shape == kept
+            path = str(tmp_path / 'removed.pptx')
+            pres.save(path, SaveFormat.PPTX)
+        xml = _slide_xml(path)
+        assert 'spid="%d"' % gone_id not in xml and 'spid="%d"' % kept.unique_id in xml
+        with Presentation(path) as reopened:
+            assert reopened.slides[0].timeline.main_sequence.count == 1
+
+    def test_the_interactive_sequence_its_click_starts_goes(self):
+        with Presentation() as pres:
+            slide = pres.slides[0]
+            target = slide.shapes.add_auto_shape(ShapeType.RECTANGLE, 0, 0, 50, 50)
+            button = slide.shapes.add_auto_shape(ShapeType.ELLIPSE, 60, 0, 50, 50)
+            self._fade(slide.timeline.interactive_sequences.add(button), target)
+            slide.shapes.remove_at(slide.shapes.index_of(button))
+            assert slide.timeline.interactive_sequences.count == 0
+
+    def test_effects_of_shapes_inside_a_removed_group_go(self):
+        with Presentation() as pres:
+            slide = pres.slides[0]
+            group = slide.shapes.add_group_shape()
+            child = group.shapes.add_auto_shape(ShapeType.RECTANGLE, 0, 0, 50, 50)
+            self._fade(slide.timeline.main_sequence, child)
+            slide.shapes.remove(group)
+            assert slide.timeline.main_sequence.count == 0
+
+    def test_clear_removes_all_animation(self, tmp_path):
+        with Presentation() as pres:
+            slide = pres.slides[0]
+            self._fade(slide.timeline.main_sequence, slide.shapes.add_auto_shape(ShapeType.RECTANGLE, 0, 0, 50, 50))
+            slide.shapes.clear()
+            path = str(tmp_path / 'cleared.pptx')
+            pres.save(path, SaveFormat.PPTX)
+        assert '<p:timing' not in _slide_xml(path)

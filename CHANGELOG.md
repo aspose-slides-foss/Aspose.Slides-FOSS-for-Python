@@ -214,6 +214,42 @@ raise, and files this version writes are not byte-identical to the ones the last
   full screen, hiding), trimming, captions and linked videos. No playback timing is written, so
   PowerPoint plays a new frame when it is clicked, at its default volume. A linked video in a
   loaded deck reads as a `VideoFrame` whose `embedded_video` is `None`.
+- **Audio frames: `Presentation.audios.add_audio()` embeds a sound and
+  `ShapeCollection.add_audio_frame_embedded()` places it on a slide; `AudioFrame.play_mode` sets
+  when it plays.**
+
+  ```python
+  with open("intro.mp3", "rb") as fh:
+      audio = prs.audios.add_audio(fh.read())
+  frame = prs.slides[0].shapes.add_audio_frame_embedded(50, 50, 40, 40, audio)
+  frame.play_mode = AudioPlayModePreset.AUTO    # starts when the slide opens
+  ```
+
+  Before, a sound could not be added, and a sound in a loaded deck came back as a plain
+  `PictureFrame`; it now reads as an `AudioFrame` whose `embedded_audio` is an `Audio` of
+  `presentation.audios`, with its `content_type`, `binary_data` and `get_stream()`. `add_audio`
+  takes `bytes`, a stream with or without a `LoadingStreamBehavior`, or an `Audio`, from this
+  presentation or another, whose data it copies; adding data the collection already holds returns
+  the sound already there. The content type is read from the data: WAV (`audio/wav`) and Windows
+  Media (`audio/x-ms-wma`) are recognised, MP3 and M4A keep their extension and are stored as
+  `audio/unknown`, as is anything else. `audio.content_type` can be changed. `add_audio_frame_embedded`
+  takes an `Audio` or a stream, which it adds to `presentation.audios` first; the frame shows a
+  vector speaker icon, which `picture_format` replaces. `play_mode` takes the five
+  `AudioPlayModePreset` values: `AUTO` adds a play effect after the slide's other effects,
+  `IN_CLICK_SEQUENCE` one that waits for the next click, `ON_CLICK` one that clicking the sound
+  starts, `ALL_SLIDES` plays it automatically across the slides that follow, and `MIXED` removes the
+  play effects. Setting it again replaces the effect, on a slide, layout or master, inside a group
+  too. It reads the mode back from the slide's effects: `MIXED` for a sound nothing plays, or whose
+  play effects disagree, and `ALL_SLIDES` reads back as `AUTO`. A sound plays at PowerPoint's
+  default volume. A sound of another presentation, given to `add_audio_frame_embedded` or to
+  `embedded_audio`, raises `RuntimeError` until it is added to this one; anything that is not an
+  `Audio` raises `TypeError`. A sound is written into the file only once a frame plays it, and
+  sounds and videos share the `ppt/media/media{N}` numbering. Not implemented: volume, looping,
+  rewinding, hiding during the show, fades, trimming, CD tracks, linked sounds, captions,
+  `insert_audio_frame_embedded` and `play_across_slides`.
+- **`IPresentation.audios` and `IShapeCollection.add_audio_frame_embedded` are abstract members of
+  their interfaces.** A class implementing either interface outside this library must now provide
+  them.
 - **A conformance test suite** — 335 tests that write a file through the public API, open it as a ZIP
   archive and assert on the XML inside, never asking the library to read its own output back. See
   `tests/conformance/README.md`.
@@ -250,6 +286,24 @@ raise, and files this version writes are not byte-identical to the ones the last
 - **`presentation.images` no longer lists the video and audio files of a deck.** They share
   `ppt/media/` with the pictures, and were listed as images with the content type
   `application/octet-stream`.
+- **`EffectType.MEDIA_PLAY`, `MEDIA_PAUSE` and `MEDIA_STOP` effects do something.** They were
+  written with no command, so PowerPoint kept the effect but it neither played, paused nor stopped
+  the media. They now carry `playFrom(0.0)`, `togglePause` and `stop`.
+- **The first `AFTER_PREVIOUS` effect of a slide starts with the slide.** It was given a 0.5-second
+  delay meant for an effect that follows another.
+- **Reading a slide's main sequence no longer produces a file PowerPoint refuses.** Reading
+  `slide.timeline.main_sequence` on a slide with no animation created an empty sequence, and removing
+  the last effect left one; an empty time node list is invalid, and PowerPoint would not open the
+  file. Sequences, groups and timing trees with nothing in them are now left out on save.
+- **Removing a shape removes its animation.** `shapes.remove()`, `remove_at()` and `clear()` left the
+  shape's effects, the interactive sequences its clicks started and its media node behind, pointing
+  at a shape that was gone, and PowerPoint would not open the file. They now go with the shape, a
+  removed group's children included.
+- **`layout_slide.timeline` and `master_slide.timeline` can be used.** Adding an effect to either
+  raised `AttributeError`.
+- **The timing tree is written where the schema puts it.** It was appended after a slide's,
+  layout's or master's `p:extLst`; it now comes before it, and before a layout's or master's
+  `p:hf` and a master's `p:txStyles`.
 - **Graphic frames lock correctly.** The element was written as `a:graphicFrameLocking`, which is the
   name of the *type*, not of the element `CT_NonVisualGraphicFrameProperties` accepts. Every table
   and every chart was schema-invalid, and because PowerPoint tolerates an unknown element and

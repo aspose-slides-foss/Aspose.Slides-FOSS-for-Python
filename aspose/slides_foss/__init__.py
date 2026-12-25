@@ -18,6 +18,7 @@ from .LineArrowheadWidth import LineArrowheadWidth
 from .LineCapStyle import LineCapStyle
 from .LineDashStyle import LineDashStyle
 from .LineJoinStyle import LineJoinStyle
+from .AudioPlayModePreset import AudioPlayModePreset
 from .LineStyle import LineStyle
 from .LoadingStreamBehavior import LoadingStreamBehavior
 from .MaterialPresetType import MaterialPresetType
@@ -143,6 +144,9 @@ from .ITextFrame import ITextFrame
 from .ITextFrameFormat import ITextFrameFormat
 from .IThreeDFormat import IThreeDFormat
 from .IThreeDParamSource import IThreeDParamSource
+from .IAudio import IAudio
+from .IAudioCollection import IAudioCollection
+from .IAudioFrame import IAudioFrame
 from .IVideo import IVideo
 from .IVideoCollection import IVideoCollection
 from .IVideoFrame import IVideoFrame
@@ -228,6 +232,9 @@ from .TableFormat import TableFormat
 from .TextFrame import TextFrame
 from .TextFrameFormat import TextFrameFormat
 from .ThreeDFormat import ThreeDFormat
+from .Audio import Audio
+from .AudioCollection import AudioCollection
+from .AudioFrame import AudioFrame
 from .Video import Video
 from .VideoCollection import VideoCollection
 from .VideoFrame import VideoFrame
@@ -289,6 +296,7 @@ __all__ = [
     'LineDashStyle',
     'LineJoinStyle',
     'LineStyle',
+    'AudioPlayModePreset',
     'LoadingStreamBehavior',
     'MaterialPresetType',
     'NullableBool',
@@ -412,6 +420,9 @@ __all__ = [
     'ITextFrameFormat',
     'IThreeDFormat',
     'IThreeDParamSource',
+    'IAudio',
+    'IAudioCollection',
+    'IAudioFrame',
     'IVideo',
     'IVideoCollection',
     'IVideoFrame',
@@ -496,6 +507,9 @@ __all__ = [
     'TextFrame',
     'TextFrameFormat',
     'ThreeDFormat',
+    'Audio',
+    'AudioCollection',
+    'AudioFrame',
     'Video',
     'VideoCollection',
     'VideoFrame',

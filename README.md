@@ -132,6 +132,9 @@ flowchart TD
 - Embed videos with `presentation.videos.add_video()` and place them on a slide with
   `add_video_frame()`; set the picture shown before playback through the frame's
   `picture_format`. A video in a loaded deck reads as a `VideoFrame`.
+- Embed sounds with `presentation.audios.add_audio()`, place them on a slide with
+  `add_audio_frame_embedded()`, and choose when they play with `AudioFrame.play_mode` — when the
+  slide opens, on a click, or across slides. A sound in a loaded deck reads as an `AudioFrame`.
 - Export presentation text to Markdown in 24 flavor dialects through `SaveFormat.MD` and
   `MarkdownSaveOptions`, carrying over text frames, tables, lists, headings, comments, and chart
   data.
@@ -326,6 +329,24 @@ with slides.Presentation() as prs:
     prs.save("video.pptx", SaveFormat.PPTX)
 ```
 
+### Embed a Sound
+
+`add_audio` takes the sound's bytes or a stream. The frame shows a speaker icon; set `play_mode`
+to have the sound start by itself:
+
+```python
+import aspose.slides_foss as slides
+from aspose.slides_foss import AudioPlayModePreset
+from aspose.slides_foss.export import SaveFormat
+
+with slides.Presentation() as prs:
+    with open("intro.mp3", "rb") as fh:
+        audio = prs.audios.add_audio(fh.read())
+    frame = prs.slides[0].shapes.add_audio_frame_embedded(50, 50, 40, 40, audio)
+    frame.play_mode = AudioPlayModePreset.AUTO    # starts when the slide opens
+    prs.save("sound.pptx", SaveFormat.PPTX)
+```
+
 ### Add Speaker Notes
 
 ```python
@@ -490,6 +511,9 @@ each exposing its shapes through `Slide.shapes` (a `ShapeCollection`).
 |---|---|
 | `AdjustValue` | Represents a geometry shape's adjustment value. |
 | `AdjustValueCollection` | Reprasents a collection of shape's adjustments. |
+| `Audio` | Represents an embedded audio file. |
+| `AudioCollection` | Represents a collection of embedded audio files. |
+| `AudioFrame` | Represents an audio clip on a slide. |
 | `AutoShape` | Represents an AutoShape. |
 | `Background` | Represents background of a slide. |
 | `BaseHandoutNotesSlideHeaderFooterManager` | Common base class for the header/footer visibility managers shared by handout and notes slides. |
@@ -568,11 +592,15 @@ each exposing its shapes through `Slide.shapes` (a `ShapeCollection`).
 | `TextFrame` | Represents a TextFrame. |
 | `TextFrameFormat` | Contains the TextFrame's formatTextFrameFormatting properties. |
 | `ThreeDFormat` | Represents 3-D properties. |
+| `Video` | Represents an embedded video file. |
+| `VideoCollection` | Represents a collection of embedded video files. |
+| `VideoFrame` | Represents a video clip on a slide. |
 
 #### Enumerations
 
 | Enumeration | Description |
 |---|---|
+| `AudioPlayModePreset` | Constants which define how an audio frame plays. |
 | `BackgroundType` | Defines the slide background fill source. |
 | `BevelPresetType` | Constants which define 3D bevel of shape. |
 | `BulletType` | Represents the type of the extended bullets. |
@@ -826,7 +854,7 @@ each exposing its shapes through `Slide.shapes` (a `ShapeCollection`).
   - `slides -> SlideCollection`
   - `layout_slides -> LayoutSlideCollection`
   - `masters -> MasterSlideCollection`
-  - `images -> ImageCollection`
+  - `images -> ImageCollection`, `videos -> VideoCollection`, `audios -> AudioCollection`
   - `document_properties -> DocumentProperties`
   - `comment_authors -> CommentAuthorCollection`
   - `master_theme -> Theme`, `slide_size -> SlideSize`, `notes_size -> NotesSize`, `first_slide_number`
@@ -854,6 +882,10 @@ each exposing its shapes through `Slide.shapes` (a `ShapeCollection`).
   - `add_connector(shapeType, x, y, width, height) -> Connector`
   - `add_group_shape() -> GroupShape`
   - `add_picture_frame(shapeType, x, y, width, height, image) -> PictureFrame`
+  - `add_video_frame(x, y, width, height, video) -> VideoFrame`
+  - `add_audio_frame_embedded(x, y, width, height, audio) -> AudioFrame`
+- `AudioFrame`
+  - `embedded_audio -> Audio` (get/set), `embedded`, `play_mode -> AudioPlayModePreset` (get/set)
   - `add_chart(chartType, x, y, width, height, hasDefaultData) -> Chart`
 - `Shape`
   - `name` (get/set), `fill_format -> FillFormat`, `line_format -> LineFormat`,
@@ -1006,7 +1038,9 @@ The following are not implemented, and the API member is absent rather than pres
 - VBA macros and digital signatures are not yet implemented.
 - Video playback settings (play mode, volume, looping, trimming, captions) and linked videos are
   not yet implemented; an embedded video plays when clicked, at PowerPoint's default volume.
-  Audio frames are not implemented.
+- Audio settings other than the play mode (volume, looping, rewinding, hiding, fades, trimming),
+  CD tracks, linked sounds and captions are not yet implemented; a sound plays at PowerPoint's
+  default volume.
 - Action settings other than external hyperlinks and jumps to a slide (next/previous slide, end
   show, run a program or macro, play a sound) are not yet implemented.
 - `TextAnimation.add_effect` is explicitly stubbed and raises `NotImplementedError`.

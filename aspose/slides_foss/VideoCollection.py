@@ -1,5 +1,4 @@
 from __future__ import annotations
-import re
 from typing import overload, TYPE_CHECKING, Any
 
 from .IVideoCollection import IVideoCollection
@@ -17,16 +16,12 @@ class VideoCollection(BaseCollection, IVideoCollection):
     def _init_internal(self, package: OpcPackage) -> None:
         """Collect the videos the package already holds: its parts of a video content type."""
         from .Video import Video
-        from ._internal.opc import ContentTypesManager
+        from ._internal.pptx.media_utils import media_parts
         self._package = package
         self._videos: list[Video] = []
-        content_types = ContentTypesManager(package)
-        for part_name in sorted(package.get_part_names(), key=_media_order):
-            content_type = content_types.get_content_type(part_name) or ''
-            if part_name.startswith('ppt/media/') and content_type.startswith('video/'):
-                data = package.get_part(part_name) or b''
-                extension = part_name.rsplit('.', 1)[-1] if '.' in part_name else ''
-                self._videos.append(Video._create(self, data, content_type, extension, part_name))
+        for part_name, content_type, data in media_parts(package, 'video/'):
+            extension = part_name.rsplit('.', 1)[-1] if '.' in part_name else ''
+            self._videos.append(Video._create(self, data, content_type, extension, part_name))
 
     @property
     def as_i_collection(self) -> list:
@@ -80,22 +75,10 @@ class VideoCollection(BaseCollection, IVideoCollection):
 
     def _store(self, video: Video) -> str:
         """Write ``video`` into the package if it is not there yet; return its part name."""
-        from ._internal.opc import ContentTypesManager
+        from ._internal.pptx.media_utils import store_media
         if video._part_name is None:
-            used = set()
-            for part_name in self._package.get_part_names():
-                match = re.match(r'ppt/media/media(\d+)\.', part_name)
-                if match:
-                    used.add(int(match.group(1)))
-            number = 1
-            while number in used:
-                number += 1
-            video._part_name = 'ppt/media/media%d.%s' % (number, video._extension)
-            self._package.set_part(video._part_name, video._data)
-            content_types = ContentTypesManager(self._package)
-            if content_types.get_content_type(video._part_name) is None:
-                content_types._add_default_extension(video._extension, video._content_type)
-                content_types.save()
+            video._part_name = store_media(self._package, video._data, video._extension,
+                                           video._content_type)
         return video._part_name
 
     def __getitem__(self, index: int) -> Video:
@@ -103,9 +86,3 @@ class VideoCollection(BaseCollection, IVideoCollection):
 
     def __len__(self) -> int:
         return len(self._videos)
-
-
-def _media_order(part_name: str) -> tuple[str, int]:
-    """Sort media1, media2, ..., media10 by number."""
-    match = re.match(r'(.*?)(\d+)\.[^.]*$', part_name)
-    return (match.group(1), int(match.group(2))) if match else (part_name, 0)
