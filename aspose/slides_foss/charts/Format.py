@@ -47,11 +47,16 @@ class Format(IFormat):
 
     def _get_or_create_spPr(self):
         from .._internal.pptx.constants import NS
+        if self._sp_pr_source is not None:
+            return self._sp_pr_source()
         spPr = self._parent_element.find(f'{NS.C}spPr')
         if spPr is None:
             spPr = ET.SubElement(self._parent_element, f'{NS.C}spPr')
         return spPr
 
-    def _init_internal(self, parent_element, chart_part):
+    def _init_internal(self, parent_element, chart_part, sp_pr_source=None):
+        """``sp_pr_source``, when given, returns the <c:spPr> to format, for an
+        owner whose XML is rebuilt on save and so keeps the element itself."""
         self._parent_element = parent_element
         self._chart_part = chart_part
+        self._sp_pr_source = sp_pr_source

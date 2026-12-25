@@ -58,6 +58,12 @@ class IChartSeries(IChartComponent, ABC):
         ...
 
     @property
+    @abstractmethod
+    def format(self) -> IFormat:
+        """Returns the format of a series. Read-only ."""
+        ...
+
+    @property
     def order(self) -> int:
         """Returns the order of a series. Read/write ."""
         ...

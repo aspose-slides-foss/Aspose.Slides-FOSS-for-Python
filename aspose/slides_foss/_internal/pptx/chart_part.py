@@ -6,6 +6,7 @@ series data, categories, and the embedded XLSX workbook reference.
 """
 
 from __future__ import annotations
+import copy
 import lxml.etree as ET
 from typing import Optional, TYPE_CHECKING
 
@@ -13,6 +14,7 @@ from .constants import NS, NAMESPACES
 from ..opc.relationships import RelationshipsManager, REL_TYPES
 from ..opc.content_types import ContentTypesManager, CONTENT_TYPES
 from .chart_mappings import get_chart_type_info, get_bar3d_shape, detect_chart_type_from_xml, AXES_CAT_VAL, AXES_CAT_VAL_SER, AXES_VAL_VAL
+from .chart_mappings import refine_series_type, NO_MARKER_TYPES, EXPLODED_TYPES
 
 if TYPE_CHECKING:
     from ..opc.opc_package import OpcPackage
@@ -144,17 +146,24 @@ class ChartPart:
         return result
 
     def detect_chart_type(self) -> Optional[str]:
-        """Detect ChartType enum value from the loaded XML."""
-        ct_elems = self.get_all_chart_type_elements()
-        if len(ct_elems) > 1:
-            detected = {self._detect_type_from_elem(e) for e in ct_elems}
-            detected.discard(None)
-            if len(detected) > 1:
-                return 'SeriesOfMixedTypes'
-        ct_elem = self.get_chart_type_element()
-        if ct_elem is None:
+        """Detect ChartType enum value from the loaded XML.
+
+        Each series is typed from its chart-type element and its own XML
+        (types such as Line and LineWithMarkers share an element); a chart
+        whose series differ is SeriesOfMixedTypes.
+        """
+        types: list[str] = []
+        for ct_elem in self.get_all_chart_type_elements():
+            base = self._detect_type_from_elem(ct_elem)
+            sers = ct_elem.findall(_SER)
+            for found in ([refine_series_type(base, ser, ct_elem) for ser in sers] if sers else [base]):
+                if found is not None and found not in types:
+                    types.append(found)
+        if len(types) > 1:
+            return 'SeriesOfMixedTypes'
+        if not types:
             return None
-        detected = self._detect_type_from_elem(ct_elem)
+        detected = types[0]
         # For freshly created charts, series haven't been emitted yet so
         # BubbleWith3D / Bubble look identical. Honor the requested type.
         requested = getattr(self, '_requested_chart_type', None)
@@ -360,6 +369,7 @@ class ChartPart:
                     ct_elem.append(ser)
 
             _ensure_stacked_defaults(ct_elem)
+            _ensure_doughnut_defaults(ct_elem)
 
             # If any series in the group carries data labels, also emit an
             # all-zero chart-type-level <c:dLbls> so PowerPoint does not fall
@@ -428,10 +438,16 @@ class ChartPart:
         v = ET.SubElement(pt, _V)
         v.text = name_str
 
+        # Series format <c:spPr> — right after <c:tx> in every series type;
+        # kept on the series across rebuilds, emitted only if it says anything.
+        sp_pr_elem = _series_sp_pr(series)
+        if sp_pr_elem is not None:
+            ser.append(sp_pr_elem)
+
         # <c:explosion> for ExplodedPie / ExplodedPie3D — goes after <c:tx>
         # and before <c:cat> per OOXML schema.
         ct_val_s = series.type.value if hasattr(series.type, 'value') else ''
-        if ct_val_s in ('ExplodedPie', 'ExplodedPie3D'):
+        if ct_val_s in EXPLODED_TYPES:
             expl = ET.SubElement(ser, f'{C_NS}explosion')
             expl.set('val', '25')
 
@@ -572,6 +588,11 @@ class ChartPart:
             ct_val = series.type.value if hasattr(series.type, 'value') else ''
             smooth = ET.SubElement(ser, f'{C_NS}smooth')
             smooth.set('val', '1' if 'Smooth' in ct_val else '0')
+        # Line series too: an absent <c:smooth> draws curves. A loaded
+        # series keeps the value its file gave it.
+        elif dp_family == 'line':
+            smooth = ET.SubElement(ser, f'{C_NS}smooth')
+            smooth.set('val', getattr(series, '_smooth_val', None) or '0')
 
         # <c:shape> for bar3DChart-based cylinder/cone/pyramid series.
         # Without this, PowerPoint renders the series as rectangular 3D bars.
@@ -801,6 +822,24 @@ class ChartPart:
         return part
 
 
+def _series_sp_pr(series) -> Optional[ET._Element]:
+    """A copy of the series' <c:spPr> to write, or None if it says nothing.
+
+    Reading ``series.format.line`` creates an empty <a:ln/>, which sets
+    nothing, so it is left out; a <c:spPr> left with no children is not
+    written. The series keeps its own element, which the formats read from
+    it go on changing.
+    """
+    sp_pr = getattr(series, '_sp_pr_elem', None)
+    if sp_pr is None or len(sp_pr) == 0:
+        return None
+    sp_pr = copy.deepcopy(sp_pr)
+    for ln in sp_pr.findall(f'{A_NS}ln'):
+        if len(ln) == 0 and not ln.attrib:
+            sp_pr.remove(ln)
+    return sp_pr if len(sp_pr) > 0 else None
+
+
 def _build_cat_ax(plot_area: ET._Element, ax_id: str, cross_ax_id: str) -> None:
     """Build a minimal <c:catAx> element."""
     cat_ax = ET.SubElement(plot_area, _CAT_AX)
@@ -1001,6 +1040,25 @@ def _ensure_chart_type_dlbls(ct_elem: ET._Element) -> None:
         ax_ids = ct_elem.findall(_AX_ID)
         insert_pos = list(ct_elem).index(ax_ids[0]) if ax_ids else len(list(ct_elem))
     ct_elem.insert(insert_pos, new_dlbls)
+
+
+def _ensure_doughnut_defaults(ct_elem: ET._Element) -> None:
+    """Give a doughnut chart a hole: without <c:holeSize> PowerPoint draws
+    it as a pie. Adds firstSliceAng and holeSize after the series and data
+    labels, as the schema orders them, when the chart has none."""
+    local_tag = ct_elem.tag.split('}')[-1] if '}' in ct_elem.tag else ct_elem.tag
+    if local_tag != 'doughnutChart' or ct_elem.find(f'{C_NS}holeSize') is not None:
+        return
+    ext_lst = ct_elem.find(f'{C_NS}extLst')
+    at = list(ct_elem).index(ext_lst) if ext_lst is not None else len(ct_elem)
+    if ct_elem.find(f'{C_NS}firstSliceAng') is None:
+        angle = ET.Element(f'{C_NS}firstSliceAng')
+        angle.set('val', '0')
+        ct_elem.insert(at, angle)
+        at += 1
+    hole = ET.Element(f'{C_NS}holeSize')
+    hole.set('val', '50')
+    ct_elem.insert(at, hole)
 
 
 def _ensure_stacked_defaults(ct_elem: ET._Element) -> None:

@@ -60,6 +60,7 @@ class ChartSeriesCollection(IChartSeriesCollection):
         series = ChartSeries()
         series._init_internal(name=name, chart_type=chart_type, order=len(self._series))
         series._chart_data = self._chart_data
+        series._apply_type_defaults(None)
         self._series.append(series)
         self._invalidate_groups()
         return series
@@ -70,6 +71,7 @@ class ChartSeriesCollection(IChartSeriesCollection):
         series = ChartSeries()
         series._init_internal(name=name_val, chart_type=chart_type, order=index)
         series._chart_data = self._chart_data
+        series._apply_type_defaults(None)
         self._series.insert(index, series)
         self._reindex()
         self._invalidate_groups()

@@ -532,7 +532,7 @@ class Chart(IChart, GraphicalObject):
         C = NS.C
         all_ser_elements = []  # flat list for category parsing
 
-        from .._internal.pptx.chart_mappings import get_chart_type_info
+        from .._internal.pptx.chart_mappings import get_chart_type_info, refine_series_type
 
         requested = getattr(self._chart_part, '_requested_chart_type', None)
 
@@ -575,8 +575,28 @@ class Chart(IChart, GraphicalObject):
                 order_elem = ser_elem.find(f'{C}order')
                 order = int(order_elem.get('val', '0')) if order_elem is not None else 0
 
+                # Types sharing a chart-type element (Line / LineWithMarkers,
+                # Pie / ExplodedPie, ...) differ in what each series says.
+                series_type = elem_chart_type
+                if not (requested and ct_val == requested):
+                    try:
+                        series_type = ChartType(refine_series_type(ct_val, ser_elem, ct_elem)) if ct_val else elem_chart_type
+                    except ValueError:
+                        series_type = elem_chart_type
+
                 series = ChartSeries()
-                series._init_internal(name=name_val, chart_type=elem_chart_type, order=order)
+                series._init_internal(name=name_val, chart_type=series_type, order=order)
+
+                # A line series' smoothing, which no property carries.
+                smooth = ser_elem.find(f'{C}smooth')
+                if smooth is not None and smooth.get('val') is not None:
+                    series._smooth_val = smooth.get('val')
+
+                # Preserve the series format <c:spPr> across save rebuilds.
+                sp_pr = ser_elem.find(f'{C}spPr')
+                if sp_pr is not None:
+                    ser_elem.remove(sp_pr)
+                    series._sp_pr_elem = sp_pr
 
                 # Preserve existing data labels <c:dLbls> across save rebuilds.
                 dlbls = ser_elem.find(f'{C}dLbls')

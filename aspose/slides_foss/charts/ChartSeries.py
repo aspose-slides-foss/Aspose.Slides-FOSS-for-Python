@@ -1,13 +1,16 @@
 from __future__ import annotations
 from typing import TYPE_CHECKING
 
+import lxml.etree as ET
+
+from .._internal.pptx.constants import NS
 from .ChartDataPointCollection import ChartDataPointCollection
+from .ChartType import ChartType
 from .TrendlineCollection import TrendlineCollection
 from .IChartSeries import IChartSeries
 
 if TYPE_CHECKING:
     from .ChartSeriesGroup import ChartSeriesGroup
-    from .ChartType import ChartType
     from .StringChartValue import StringChartValue
     from .ErrorBarsFormat import ErrorBarsFormat
     from .DataLabelCollection import DataLabelCollection
@@ -16,6 +19,7 @@ if TYPE_CHECKING:
     from .IChartSeriesGroup import IChartSeriesGroup
     from .IDataLabelCollection import IDataLabelCollection
     from .IErrorBarsFormat import IErrorBarsFormat
+    from .IFormat import IFormat
     from .IMarker import IMarker
     from .IStringChartValue import IStringChartValue
     from .ITrendlineCollection import ITrendlineCollection
@@ -23,6 +27,9 @@ if TYPE_CHECKING:
 
 class ChartSeries(IChartSeries):
     """Represents a chart series."""
+
+    _type: ChartType
+    _marker_elem: ET._Element | None
 
     @property
     def name(self) -> IStringChartValue:
@@ -38,7 +45,9 @@ class ChartSeries(IChartSeries):
 
     @type.setter
     def type(self, value: ChartType):
+        old = self._type
         self._type = value
+        self._apply_type_defaults(old)
 
     @property
     def order(self) -> int:
@@ -143,6 +152,78 @@ class ChartSeries(IChartSeries):
         return m
 
     @property
+    def format(self) -> IFormat:
+        """Returns the format of a series: its fill, outline, effects and 3-D
+        format. Read-only ."""
+        from .Format import Format
+        chart_part = getattr(self._chart_data, '_chart_part', None) if self._chart_data else None
+        fmt = Format()
+        fmt._init_internal(None, chart_part, self._get_or_create_sp_pr)
+        return fmt
+
+    def _apply_type_defaults(self, old_type) -> None:
+        """Write what the series' type says about each series, as the type
+        changes from ``old_type``: no markers for a line, scatter or radar
+        type without them, and no line for a scatter type with markers only.
+        Called when the API creates or retypes a series; a loaded series
+        keeps what its file gives it."""
+        self._apply_marker_default(old_type)
+        self._apply_line_default(old_type)
+
+    def _apply_marker_default(self, old_type) -> None:
+        """A series of a type without markers gets <c:symbol val="none"/>,
+        and loses it when its type changes to one with markers."""
+        from .._internal.pptx.chart_mappings import NO_MARKER_TYPES
+        was = getattr(old_type, 'value', old_type) in NO_MARKER_TYPES
+        now = getattr(self._type, 'value', self._type) in NO_MARKER_TYPES
+        if was == now:
+            return
+        marker = self._marker_elem
+        symbol = marker.find(f'{NS.C}symbol') if marker is not None else None
+        if now:
+            if marker is None:
+                marker = self._marker_elem = ET.Element(f'{NS.C}marker')
+            if symbol is None:
+                symbol = ET.Element(f'{NS.C}symbol')
+                marker.insert(0, symbol)
+            symbol.set('val', 'none')
+        elif marker is not None and symbol is not None and symbol.get('val') == 'none':
+            marker.remove(symbol)
+
+    def _apply_line_default(self, old_type) -> None:
+        """A scatter chart with markers only draws no line between its points:
+        a series that becomes one gets a line with no fill, and one that
+        stops being one loses it."""
+        markers_only = ChartType.SCATTER_WITH_MARKERS
+        if (self._type == markers_only) == (old_type == markers_only):
+            return
+        fills = tuple(f'{NS.A}{tag}' for tag in ('noFill', 'solidFill', 'gradFill', 'pattFill'))
+        if self._type == markers_only:
+            sp_pr = self._get_or_create_sp_pr()
+            ln = sp_pr.find(f'{NS.A}ln')
+            if ln is None:
+                # <a:ln> follows the transform, geometry and fill of <c:spPr>
+                before = (f'{NS.A}xfrm', f'{NS.A}custGeom', f'{NS.A}prstGeom', f'{NS.A}blipFill',
+                          f'{NS.A}grpFill') + fills
+                at = max((i + 1 for i, child in enumerate(sp_pr) if child.tag in before), default=0)
+                ln = ET.Element(f'{NS.A}ln')
+                sp_pr.insert(at, ln)
+            for fill in [child for child in ln if child.tag in fills]:
+                ln.remove(fill)
+            ln.insert(0, ET.Element(f'{NS.A}noFill'))
+        elif self._sp_pr_elem is not None:
+            ln = self._sp_pr_elem.find(f'{NS.A}ln')
+            no_fill = ln.find(f'{NS.A}noFill') if ln is not None else None
+            if no_fill is not None:
+                ln.remove(no_fill)
+
+    def _get_or_create_sp_pr(self):
+        """The series' <c:spPr>, kept here across save rebuilds of <c:ser>."""
+        if self._sp_pr_elem is None:
+            self._sp_pr_elem = ET.Element(f'{NS.C}spPr')
+        return self._sp_pr_elem
+
+    @property
     def labels(self) -> IDataLabelCollection:
         """Returns the data labels of this series. Read-only."""
         if self._data_labels is None:
@@ -169,6 +250,10 @@ class ChartSeries(IChartSeries):
         self._error_bars_x = None
         self._error_bars_y = None
         self._init_error_bars_for_type(chart_type)
+        # Series format <c:spPr>, preserved across save rebuilds.
+        self._sp_pr_elem = None
+        # A loaded line series' <c:smooth val>, kept across save rebuilds.
+        self._smooth_val = None
         # Data labels state: <c:dLbls> element preserved across save rebuilds.
         self._dlbls_elem = None
         self._data_labels = None

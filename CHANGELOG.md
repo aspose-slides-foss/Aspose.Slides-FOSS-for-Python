@@ -250,6 +250,25 @@ raise, and files this version writes are not byte-identical to the ones the last
 - **`IPresentation.audios` and `IShapeCollection.add_audio_frame_embedded` are abstract members of
   their interfaces.** A class implementing either interface outside this library must now provide
   them.
+- **`ChartSeries.format` colours and outlines a series.** It returns the same `Format` that chart
+  titles, legends and the plot area use: `format.fill` fills the series' bars, slices or areas,
+  `format.line` sets its outline or, for a line or scatter series, the line itself, and
+  `format.effect` and `format.effect_3d` give it effects and a 3-D format:
+
+  ```python
+  series = chart.chart_data.series
+  series[0].format.fill.fill_type = FillType.SOLID
+  series[0].format.fill.solid_fill_color.color = Color.red
+  series[1].format.line.fill_format.fill_type = FillType.SOLID
+  series[1].format.line.fill_format.solid_fill_color.color = Color.blue
+  series[1].format.line.width = 3
+  ```
+
+  Before, a series had no format, and its colours came only from the chart style. The format is
+  written into the series in every chart type, and only once something is set: reading an untouched
+  series' format writes nothing. A series' format in a loaded deck reads back, and stays with its
+  series when other series are added or removed. `IChartSeries.format` is a new abstract member: a
+  class implementing `IChartSeries` outside this library must now provide it.
 - **A conformance test suite** — 335 tests that write a file through the public API, open it as a ZIP
   archive and assert on the XML inside, never asking the library to read its own output back. See
   `tests/conformance/README.md`.
@@ -286,6 +305,28 @@ raise, and files this version writes are not byte-identical to the ones the last
 - **`presentation.images` no longer lists the video and audio files of a deck.** They share
   `ppt/media/` with the pictures, and were listed as images with the content type
   `application/octet-stream`.
+- **Editing a loaded chart's data no longer strips its series' colours.** Once a loaded chart's
+  data was changed, it was written again from the data alone, and every series lost the fill and
+  outline the file gave it. They are now kept.
+- **Chart types that share their XML element are written and read back as themselves.** Line and
+  line with markers, pie and exploded pie, doughnut and exploded doughnut, and the scatter and radar
+  variants differ only in what each series says. The library did not write it, so a `LINE` chart was
+  drawn with markers and curved lines, straight- and smooth-line scatter charts with markers, and an
+  `EXPLODED_DOUGHNUT` as a solid pie; nor did it read it, so `LINE_WITH_MARKERS`, `EXPLODED_PIE`,
+  `EXPLODED_PIE_3D`, `EXPLODED_DOUGHNUT` and `SCATTER_WITH_STRAIGHT_LINES_AND_MARKERS` came back as
+  another type. A series of a type without markers now has its marker symbol set to
+  `MarkerStyleType.NONE`, a line series is straight unless its file smooths it, and each series is
+  read back with its own type: a chart whose series differ, after `series.type` changed one of them,
+  reads as `SERIES_OF_MIXED_TYPES`. Giving a series markers, or a markers-only scatter series a line,
+  makes it the type with them.
+- **Radar charts open in PowerPoint.** `RADAR` was written with `radarStyle="radar"`, which is not a
+  value the schema allows, and PowerPoint refused the file.
+- **Doughnut charts have a hole.** No hole size was written, and PowerPoint drew every doughnut as a
+  pie; new doughnut charts get the 50% hole other software writes.
+- **A new scatter chart with markers draws only markers.** `ChartType.SCATTER_WITH_MARKERS` drew a
+  line between the points, like `SCATTER_WITH_STRAIGHT_LINES_AND_MARKERS`. Its series now have a line
+  with no fill, which `series.format.line` reads as `FillType.NO_FILL` and can replace. A series given
+  that type later gets the same line, and loses it when its type changes again.
 - **`EffectType.MEDIA_PLAY`, `MEDIA_PAUSE` and `MEDIA_STOP` effects do something.** They were
   written with no command, so PowerPoint kept the effect but it neither played, paused nor stopped
   the media. They now carry `playFrom(0.0)`, `togglePause` and `stop`.

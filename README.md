@@ -101,7 +101,7 @@ flowchart TD
   `shape.remove_placeholder()` makes a placeholder an ordinary shape.
 - Build charts with 74 chart types via `ChartType`, backed by an embedded `ChartDataWorkbook` for
   series and category data, plus trendlines, error bars, legends, titles, data labels, and
-  markers.
+  markers; colour and outline a series through `series.format`.
 - Animate slides and shapes with animation sequences and effects (`Sequence`, `Effect`, created
   through `BehaviorFactory`) — triggers, timing, and motion paths via `MotionPath` /
   `MotionCmdPath`.
@@ -394,6 +394,8 @@ Populate the chart's backing workbook to control series and category data direct
 ```python
 from aspose.slides_foss.charts import ChartType
 import aspose.slides_foss as slides
+from aspose.slides_foss import FillType
+from aspose.slides_foss.drawing import Color
 from aspose.slides_foss.export import SaveFormat
 
 with slides.Presentation() as prs:
@@ -430,6 +432,13 @@ with slides.Presentation() as prs:
     s2 = cd.series.add(wb.get_cell(0, 0, 2, "Expenses"), chart.type)
     for row, value in enumerate([800, 900, 1000, 1100], start=1):
         s2.data_points.add_data_point_for_bar_series(wb.get_cell(0, row, 2, value))
+
+    # Colour the Revenue bars and outline the Expenses bars
+    s1.format.fill.fill_type = FillType.SOLID
+    s1.format.fill.solid_fill_color.color = Color.dark_green
+    s2.format.line.fill_format.fill_type = FillType.SOLID
+    s2.format.line.fill_format.solid_fill_color.color = Color.dark_red
+    s2.format.line.width = 2
 
     prs.save("chart.pptx", SaveFormat.PPTX)
 ```
@@ -918,6 +927,7 @@ each exposing its shapes through `Slide.shapes` (a `ShapeCollection`).
   - `get_cell(worksheetIndex, row, column, value) -> ChartDataCell`
 - `ChartSeries`
   - `data_points -> ChartDataPointCollection`
+  - `format -> Format` (`fill`, `line`, `effect`, `effect_3d`)
 
 ### Animation
 

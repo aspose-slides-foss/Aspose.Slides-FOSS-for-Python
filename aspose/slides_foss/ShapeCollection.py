@@ -1036,6 +1036,8 @@ class ShapeCollection(BaseCollection, IShapeCollection):
     def _populate_sample_data(self, chart_part, chart_type_value: str):
         """Populate chart with sample data (3 series x 4 categories)."""
         from ._internal.pptx.chart_mappings import get_chart_type_info, DP_SCATTER, DP_BUBBLE, DP_PIE, DP_DOUGHNUT
+        from ._internal.pptx.chart_mappings import NO_MARKER_TYPES
+        no_marker = chart_type_value in NO_MARKER_TYPES
 
         info = get_chart_type_info(chart_type_value)
         if info is None:
@@ -1058,7 +1060,9 @@ class ShapeCollection(BaseCollection, IShapeCollection):
         # against overlapping columns confuses PowerPoint's "Edit Data" refresh.
         if dp_family in (DP_SCATTER, DP_BUBBLE):
             self._populate_xy_sample_data(chart_part, ct_elem, ws,
-                                          is_bubble=(dp_family == DP_BUBBLE))
+                                          is_bubble=(dp_family == DP_BUBBLE),
+                                          markers_only=(chart_type_value == 'ScatterWithMarkers'),
+                                          no_marker=no_marker)
             chart_part.save()
             return
 
@@ -1108,6 +1112,10 @@ class ShapeCollection(BaseCollection, IShapeCollection):
             v = ET.SubElement(pt, f'{C}v')
             v.text = sname
 
+            # A line or radar type without markers says so on each series
+            if no_marker:
+                ET.SubElement(ET.SubElement(ser, f'{C}marker'), f'{C}symbol', val='none')
+
             # Categories — only on the last series (matching PowerPoint behavior)
             if si == len(series_names) - 1:
                 cat = ET.SubElement(ser, f'{C}cat')
@@ -1152,7 +1160,8 @@ class ShapeCollection(BaseCollection, IShapeCollection):
         # Save the chart part with updated XML
         chart_part.save()
 
-    def _populate_xy_sample_data(self, chart_part, ct_elem, ws, is_bubble: bool):
+    def _populate_xy_sample_data(self, chart_part, ct_elem, ws, is_bubble: bool,
+                                 markers_only: bool = False, no_marker: bool = False):
         """Populate a scatter/bubble chart with one series of X/Y (and size) data.
 
         xlsx layout:
@@ -1193,6 +1202,14 @@ class ShapeCollection(BaseCollection, IShapeCollection):
         pt.set('idx', '0')
         v = ET.SubElement(pt, f'{C}v')
         v.text = 'Y-Values'
+
+        # A scatter chart with markers only draws no line between its points
+        if markers_only:
+            ln = ET.SubElement(ET.SubElement(ser, f'{C}spPr'), f'{NS.A}ln', w='28575')
+            ET.SubElement(ln, f'{NS.A}noFill')
+        # ... and one with lines only shows no markers
+        if no_marker:
+            ET.SubElement(ET.SubElement(ser, f'{C}marker'), f'{C}symbol', val='none')
 
         def _write_num_ref(parent_tag, range_ref, values):
             parent = ET.SubElement(ser, f'{C}{parent_tag}')

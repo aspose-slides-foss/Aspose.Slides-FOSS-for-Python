@@ -107,9 +107,9 @@ CHART_TYPE_INFO = {
     # Scatter charts
     'ScatterWithMarkers':                    ('scatterChart', {'scatterStyle': 'lineMarker'}, AXES_VAL_VAL, DP_SCATTER),
     'ScatterWithSmoothLinesAndMarkers':      ('scatterChart', {'scatterStyle': 'smoothMarker'}, AXES_VAL_VAL, DP_SCATTER),
-    'ScatterWithSmoothLines':                ('scatterChart', {'scatterStyle': 'smooth'}, AXES_VAL_VAL, DP_SCATTER),
+    'ScatterWithSmoothLines':                ('scatterChart', {'scatterStyle': 'smoothMarker'}, AXES_VAL_VAL, DP_SCATTER),
     'ScatterWithStraightLinesAndMarkers':    ('scatterChart', {'scatterStyle': 'lineMarker'}, AXES_VAL_VAL, DP_SCATTER),
-    'ScatterWithStraightLines':              ('scatterChart', {'scatterStyle': 'line'}, AXES_VAL_VAL, DP_SCATTER),
+    'ScatterWithStraightLines':              ('scatterChart', {'scatterStyle': 'lineMarker'}, AXES_VAL_VAL, DP_SCATTER),
 
     # Stock charts
     'HighLowClose':           ('stockChart', {}, AXES_CAT_VAL, DP_STOCK),
@@ -128,8 +128,8 @@ CHART_TYPE_INFO = {
     'BubbleWith3D': ('bubbleChart', {'bubble3D': '1'}, AXES_VAL_VAL, DP_BUBBLE),
 
     # Radar charts
-    'Radar':            ('radarChart', {'radarStyle': 'radar'}, AXES_CAT_VAL, DP_RADAR),
-    'RadarWithMarkers': ('radarChart', {'radarStyle': 'marker'}, AXES_CAT_VAL, DP_RADAR),
+    'Radar':            ('radarChart', {'radarStyle': 'standard'}, AXES_CAT_VAL, DP_RADAR),
+    'RadarWithMarkers': ('radarChart', {'radarStyle': 'standard'}, AXES_CAT_VAL, DP_RADAR),
     'FilledRadar':      ('radarChart', {'radarStyle': 'filled'}, AXES_CAT_VAL, DP_RADAR),
 }
 
@@ -305,3 +305,77 @@ def detect_chart_type_from_xml(xml_tag: str, attrs: dict[str, str]) -> str | Non
             best_score = score
             best = ct_val
     return best
+
+
+# --- Series-level signatures ------------------------------------------------
+#
+# Several chart types share a chart-type element and differ only in what each
+# of their series says: a line or radar chart without markers gives its series
+# <c:marker><c:symbol val="none"/>, an exploded pie or doughnut an explosion,
+# and a scatter chart with markers only a line with no fill.
+
+# Types whose series show no markers.
+NO_MARKER_TYPES = frozenset({
+    'Line', 'StackedLine', 'PercentsStackedLine',
+    'ScatterWithStraightLines', 'ScatterWithSmoothLines', 'Radar',
+})
+# Types whose series are pulled out from the centre.
+EXPLODED_TYPES = frozenset({'ExplodedPie', 'ExplodedPie3D', 'ExplodedDoughnut'})
+
+# Type pairs told apart by markers: (without markers, with markers).
+_MARKER_PAIRS = [
+    ('Line', 'LineWithMarkers'),
+    ('StackedLine', 'StackedLineWithMarkers'),
+    ('PercentsStackedLine', 'PercentsStackedLineWithMarkers'),
+    ('Radar', 'RadarWithMarkers'),
+]
+# Type pairs told apart by explosion: (whole, exploded).
+_EXPLOSION_PAIRS = [
+    ('Pie', 'ExplodedPie'),
+    ('Pie3D', 'ExplodedPie3D'),
+    ('Doughnut', 'ExplodedDoughnut'),
+]
+_SCATTER_TYPES = frozenset({
+    'ScatterWithMarkers', 'ScatterWithStraightLinesAndMarkers', 'ScatterWithStraightLines',
+    'ScatterWithSmoothLinesAndMarkers', 'ScatterWithSmoothLines',
+})
+
+
+def refine_series_type(ct_val: str | None, ser_elem, ct_elem=None) -> str | None:
+    """The type of one series, from the type of its chart-type element and
+    what the series itself says (markers, explosion, line, smoothing). A line
+    chart's own <c:marker val="0"/>, on ``ct_elem``, hides every series'
+    markers."""
+    if ct_val is None or ser_elem is None:
+        return ct_val
+    from .constants import NS
+    c, a = NS.C, NS.A
+    symbol = ser_elem.find(f'{c}marker/{c}symbol')
+    no_marker = symbol is not None and symbol.get('val') == 'none'
+    chart_marker = ct_elem.find(f'{c}marker') if ct_elem is not None else None
+    if chart_marker is not None and chart_marker.get('val') in ('0', 'false'):
+        no_marker = True
+    for pair in _MARKER_PAIRS:
+        if ct_val in pair:
+            return pair[0] if no_marker else pair[1]
+    for pair in _EXPLOSION_PAIRS:
+        if ct_val in pair:
+            explosion = ser_elem.find(f'{c}explosion')
+            try:
+                exploded = explosion is not None and int(explosion.get('val', '0')) > 0
+            except ValueError:
+                exploded = False
+            return pair[1] if exploded else pair[0]
+    if ct_val in _SCATTER_TYPES:
+        smooth = ser_elem.find(f'{c}smooth')
+        if smooth is not None:
+            smoothed = smooth.get('val', '1') in ('1', 'true')
+        else:
+            smoothed = 'Smooth' in ct_val
+        if smoothed:
+            return 'ScatterWithSmoothLines' if no_marker else 'ScatterWithSmoothLinesAndMarkers'
+        ln = ser_elem.find(f'{c}spPr/{a}ln')
+        if ln is not None and ln.find(f'{a}noFill') is not None:
+            return 'ScatterWithMarkers'
+        return 'ScatterWithStraightLines' if no_marker else 'ScatterWithStraightLinesAndMarkers'
+    return ct_val

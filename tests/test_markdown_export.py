@@ -392,7 +392,8 @@ def test_chart_with_literal_data_export(test_data_dir):
     # other chart data (this is how some real-world generators write charts).
     with Presentation(os.path.join(test_data_dir, 'chart_numlit.pptx')) as pres:
         md = export_md(pres)
-        assert '### Line chart' in md
+        # no series hides its markers, so PowerPoint draws them: a line chart with markers
+        assert '### LineWithMarkers chart' in md
         assert 'Chart title: Investment' in md
         assert '||Series A|' in md
         assert '|2023|150|' in md
