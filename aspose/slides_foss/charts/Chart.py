@@ -485,7 +485,13 @@ class Chart(IChart, GraphicalObject):
             raise ValueError(f"Relationship {r_id} not found")
 
         chart_part_name = self._resolve_part_name(slide_part._part_name, rel.target)
-        self._chart_part = ChartPart(slide_part._package, chart_part_name)
+        # The slide's shapes are made anew each time they are read: a chart
+        # read before keeps its part and data, edits included, rather than
+        # reloading the package's stale bytes and saving them over the edits.
+        loaded = next((part for part in getattr(slide_part, '_chart_parts', [])
+                       if part._part_name == chart_part_name
+                       and getattr(part, '_chart_data_model', None) is not None), None)
+        self._chart_part = loaded if loaded is not None else ChartPart(slide_part._package, chart_part_name)
         self._axes_manager = None
         self._plot_area_cache = None
         self._legend_cache = None
@@ -497,6 +503,12 @@ class Chart(IChart, GraphicalObject):
             slide_part._chart_parts = []
         if self._chart_part not in slide_part._chart_parts:
             slide_part._chart_parts.append(self._chart_part)
+
+        if loaded is not None:
+            self._chart_data = loaded._chart_data_model
+            self._chart_type = self._chart_data._chart._chart_type
+            self._chart_data._chart = self
+            return
 
         # Detect chart type
         ct_val = self._chart_part.detect_chart_type()
@@ -568,8 +580,10 @@ class Chart(IChart, GraphicalObject):
                                 v = pt.find(f'{C}v')
                                 if v is not None and v.text:
                                     name_val._init_internal(DataSourceType.STRING_LITERALS, literal=v.text)
-                if name_val._data is None:
-                    name_val._init_internal(DataSourceType.STRING_LITERALS, literal='')
+                if getattr(name_val, '_data', None) is None:
+                    # A series without <c:tx> has no name, and is written without one.
+                    name_val._init_internal(DataSourceType.STRING_LITERALS,
+                                            literal=None if tx is None else '')
 
                 # Order
                 order_elem = ser_elem.find(f'{C}order')
@@ -736,7 +750,10 @@ class Chart(IChart, GraphicalObject):
                 from .ChartCategory import ChartCategory
                 fmt_elem = cache.find(f'{C}formatCode')
                 format_code = fmt_elem.text if fmt_elem is not None else None
-                for pt in cache.findall(f'{C}pt'):
+                # Points are placed by their idx: a category with no <c:pt>
+                # is an empty one, so the others stay on their data points.
+                values_by_idx = {}
+                for pos, pt in enumerate(cache.findall(f'{C}pt')):
                     v = pt.find(f'{C}v')
                     if v is not None and v.text:
                         value = v.text
@@ -747,8 +764,19 @@ class Chart(IChart, GraphicalObject):
                                     value = int(value)
                             except ValueError:
                                 value = v.text
+                        try:
+                            values_by_idx[int(pt.get('idx', pos))] = value
+                        except ValueError:
+                            values_by_idx[pos] = value
+                if values_by_idx:
+                    pt_count = cache.find(f'{C}ptCount')
+                    try:
+                        count = int(pt_count.get('val')) if pt_count is not None else 0
+                    except (TypeError, ValueError):
+                        count = 0
+                    for i in range(max(count, max(values_by_idx) + 1)):
                         cat = ChartCategory()
-                        cat._init_internal(literal=value,
+                        cat._init_internal(literal=values_by_idx.get(i),
                                            parent_collection=self._chart_data.categories)
                         cat._format_code = format_code
                         self._chart_data.categories._categories.append(cat)

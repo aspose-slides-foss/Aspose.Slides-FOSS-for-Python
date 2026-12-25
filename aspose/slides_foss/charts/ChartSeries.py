@@ -1,5 +1,5 @@
 from __future__ import annotations
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import lxml.etree as ET
 
@@ -30,6 +30,7 @@ class ChartSeries(IChartSeries):
 
     _type: ChartType
     _marker_elem: ET._Element | None
+    _value_from_cell_cells: dict[int, Any] | None
 
     @property
     def name(self) -> IStringChartValue:
@@ -235,6 +236,24 @@ class ChartSeries(IChartSeries):
             dlc._init_internal(parent_series=self, chart_part=chart_part)
             self._data_labels = dlc
         return self._data_labels
+
+    def _drop_points_from(self, count: int) -> None:
+        """Forget the formats and labels of points from ``count`` on, which
+        the series no longer has."""
+        for index in [i for i in self._dpt_elems if i >= count]:
+            del self._dpt_elems[index]
+        if self._dlbls_elem is not None:
+            for dlbl in self._dlbls_elem.findall(f'{NS.C}dLbl'):
+                idx = dlbl.find(f'{NS.C}idx')
+                try:
+                    stale = idx is not None and int(idx.get('val', '0')) >= count
+                except ValueError:
+                    stale = False
+                if stale:
+                    self._dlbls_elem.remove(dlbl)
+        if self._value_from_cell_cells:
+            for index in [i for i in self._value_from_cell_cells if i >= count]:
+                del self._value_from_cell_cells[index]
 
     def _init_internal(self, name: 'StringChartValue', chart_type: 'ChartType',
                        order: int = 0):

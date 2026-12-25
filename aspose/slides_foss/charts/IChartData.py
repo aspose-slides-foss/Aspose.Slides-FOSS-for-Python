@@ -36,7 +36,12 @@ class IChartData(ABC):
         """Represents data source of the chart"""
         ...
 
+    def write_workbook_stream(self, ms) -> None:
+        """Replaces the chart's embedded workbook with the one a stream holds."""
+        ...
+
     def set_range(self, formula) -> None:
+        """Rebuilds the chart's series and categories from a range of its workbook, such as Sheet1!$A$1:$C$5."""
         ...
 
     def get_range(self) -> str:

@@ -19,11 +19,24 @@ class BaseChartValue(IBaseChartValue):
 
     @property
     def data(self) -> object:
-        return self._data
+        # A value read from a workbook cell is that cell's value.
+        cell = self._worksheet_cell()
+        return cell.value if cell is not None else self._data
 
     @data.setter
     def data(self, value: object):
-        self._data = value
+        cell = self._worksheet_cell()
+        if cell is not None:
+            cell.value = value
+        else:
+            self._data = value
+
+    def _worksheet_cell(self):
+        from .ChartDataCell import ChartDataCell
+        from .DataSourceType import DataSourceType
+        if self._data_source_type == DataSourceType.WORKSHEET and isinstance(self._data, ChartDataCell):
+            return self._data
+        return None
 
     def _init_internal(self, data_source_type: 'DataSourceType', data: object = None):
         self._data_source_type = data_source_type

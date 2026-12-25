@@ -1,5 +1,6 @@
 from __future__ import annotations
-from typing import TYPE_CHECKING
+import re
+from typing import TYPE_CHECKING, Any
 
 from .ChartDataWorkbook import ChartDataWorkbook
 from .ChartSeriesCollection import ChartSeriesCollection
@@ -16,6 +17,43 @@ if TYPE_CHECKING:
     from .IChartSeriesGroupCollection import IChartSeriesGroupCollection
 
 
+# Sheet!A1:B2, the sheet name quoted ('My sheet'!A1) or not, each cell with
+# or without $ signs; one cell (Sheet!A1) is a range too.
+_RANGE_RE = re.compile(
+    r"^(?:'((?:[^']|'')+)'|([^'!]+))!"
+    r"\$?([A-Za-z]{1,3})\$?([0-9]+)(?::\$?([A-Za-z]{1,3})\$?([0-9]+))?$")
+
+
+def _column_index(letters: str) -> int:
+    index = 0
+    for ch in letters.upper():
+        index = index * 26 + (ord(ch) - ord('A') + 1)
+    return index - 1
+
+
+def _column_letters(index: int) -> str:
+    letters = ''
+    index += 1
+    while index:
+        index, rest = divmod(index - 1, 26)
+        letters = chr(ord('A') + rest) + letters
+    return letters
+
+
+def _is_number(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _is_text(value) -> bool:
+    return isinstance(value, str) and value != ''
+
+
+def _is_header(cells: list) -> bool:
+    """Whether a row (or column) of the range names the others: it holds
+    text, and no number past its first cell, the corner the two share."""
+    return any(_is_text(v) for v in cells) and not any(_is_number(v) for v in cells[1:])
+
+
 def _deep_copy_elem(elem):
     """Deep copy an lxml element (without parent)."""
     import copy
@@ -24,6 +62,8 @@ def _deep_copy_elem(elem):
 
 class ChartData(IChartData):
     """Represents data used for chart plotting."""
+
+    _chart: Any  # the Chart this data belongs to, set by the chart
 
     @property
     def chart_data_workbook(self) -> IChartDataWorkbook:
@@ -48,12 +88,152 @@ class ChartData(IChartData):
         return ChartDataSourceType.INTERNAL_WORKBOOK
 
     def get_range(self) -> str:
-        """Get the data range string."""
-        return self._range or ''
+        """The workbook range the chart's data comes from, such as
+        ``Sheet1!$A$1:$D$5``: the cells of its categories, series names and
+        values. Empty if no series or category is read from the workbook."""
+        cells = []
+        for category in self._categories:
+            if category.as_cell is not None:
+                cells.append(category.as_cell)
+        for series in self._series:
+            cells.extend(series.name._cells)
+            for point in series.data_points:
+                for value in (point.value, point.x_value, point.y_value, point.bubble_size):
+                    cell = getattr(value, '_cell', None)
+                    if cell is not None:
+                        cells.append(cell)
+        if not cells:
+            return ''
+        sheet = cells[0].chart_data_worksheet.name
+        cells = [c for c in cells if c._worksheet_index == cells[0]._worksheet_index]
+        top, left = min(c.row for c in cells), min(c.column for c in cells)
+        bottom, right = max(c.row for c in cells), max(c.column for c in cells)
+        return '%s!$%s$%d:$%s$%d' % (sheet, _column_letters(left), top + 1,
+                                      _column_letters(right), bottom + 1)
 
     def set_range(self, formula: str) -> None:
-        """Set the data range string."""
-        self._range = formula
+        """Rebuild the chart's series and categories from a range of its
+        workbook, such as ``Sheet1!$A$1:$C$5``.
+
+        Each column of the range is a series. Its first row names the series
+        when it holds text and no numbers; its first column holds the
+        categories when it holds text and no numbers below the first row.
+        In a scatter or bubble chart the first column holds every series' X
+        values instead, and a bubble series takes its sizes from the column
+        after its Y values. The chart's existing series take the new columns
+        in order, keeping their type and format; a series added for an extra
+        column takes the type of the last one, and series left without a
+        column are removed.
+        """
+        if not isinstance(formula, str):
+            raise TypeError('formula must be a str, not %s' % type(formula).__name__)
+        match = _RANGE_RE.match(formula)
+        if match is None:
+            raise ValueError('Formula has incorrect format: %r; expected a range such as '
+                             "Sheet1!$A$1:$C$5" % formula)
+        quoted, plain, c1, r1, c2, r2 = match.groups()
+        sheet = quoted.replace("''", "'") if quoted is not None else plain
+        top, left = int(r1) - 1, _column_index(c1)
+        bottom, right = (int(r2) - 1, _column_index(c2)) if c2 is not None else (top, left)
+        if top < 0 or bottom < 0:
+            raise ValueError('Formula has incorrect format: %r; rows start at 1' % formula)
+        names = self._chart_part.get_xlsx().get_sheet_names()
+        if sheet not in names:
+            raise RuntimeError('Numeric data not found: the workbook has no worksheet %r' % sheet)
+        if bottom < top or right < left:
+            raise RuntimeError('Numeric data not found: range %r ends before it starts' % formula)
+        sheet_index = names.index(sheet)
+        workbook = self._workbook
+
+        def cell(row, column):
+            return workbook._make_cell(sheet_index, row, column)
+
+        grid = [[workbook._read_cell(sheet_index, r, c) for c in range(left, right + 1)]
+                for r in range(top, bottom + 1)]
+        if len(self._series):
+            series_type = self._series[len(self._series) - 1].type
+        else:
+            series_type = self._chart.type
+        from .._internal.pptx.chart_mappings import get_chart_type_info
+        info = get_chart_type_info(series_type.value)
+        family = info[3] if info else 'bar'
+        is_xy = family in ('scatter', 'bubble')
+
+        has_names = _is_header(grid[0])
+        first_column = [row[0] for row in grid]
+        has_categories = not is_xy and _is_header(first_column)
+        first_row = top + 1 if has_names else top
+        rows = range(first_row, bottom + 1)
+        if is_xy:
+            x_column = left
+            y_columns = list(range(left + 1, right + 1)) or [left]
+            if family == 'bubble':
+                y_columns = y_columns[::2]
+        else:
+            x_column = None
+            y_columns = list(range(left + 1 if has_categories else left, right + 1))
+        if not any(_is_number(grid[r - top][c - left]) for r in rows for c in y_columns):
+            raise RuntimeError('Numeric data not found in %r' % formula)
+
+        from .StringChartValue import StringChartValue
+        from .DataSourceType import DataSourceType
+
+        self._categories.clear()
+        if has_categories:
+            for r in rows:
+                self._categories.add(cell(r, left))
+
+        while len(self._series) > len(y_columns):
+            self._series.remove_at(len(self._series) - 1)
+        for i, column in enumerate(y_columns):
+            name = StringChartValue()
+            if has_names:
+                name._init_internal(DataSourceType.WORKSHEET, cells=[cell(top, column)])
+            else:
+                name._init_internal(DataSourceType.STRING_LITERALS)
+            if i < len(self._series):
+                series = self._series[i]
+                series._name = name
+            else:
+                series = self._series._add_series(name, series_type)
+            points = series.data_points
+            points.clear()
+            for r in rows:
+                if family == 'bubble':
+                    points.add_data_point_for_bubble_series(
+                        cell(r, x_column), cell(r, column), cell(r, column + 1))
+                elif is_xy:
+                    points.add_data_point_for_scatter_series(cell(r, x_column), cell(r, column))
+                else:
+                    points.add_data_point_for_bar_series(cell(r, column))
+            series._drop_points_from(len(rows))
+        self._invalidate_series_groups()
+
+    def write_workbook_stream(self, ms: Any) -> None:
+        """Replace the chart's embedded workbook with the one a stream holds,
+        such as an ``io.BytesIO`` or a file opened in binary mode, read from
+        its start. Series and categories read from the workbook see its cells
+        at once; set_range binds the chart to a range of it. None changes
+        nothing."""
+        if ms is None:
+            return
+        if not hasattr(ms, 'read'):
+            raise TypeError("can't read a workbook from %s; pass a binary stream such as io.BytesIO"
+                            % type(ms).__name__)
+        if hasattr(ms, 'seek'):
+            ms.seek(0)
+        data = ms.read()
+        if not isinstance(data, (bytes, bytearray)):
+            raise TypeError('the stream must be opened in binary mode')
+        from .._internal.xlsx.xlsx_package import XlsxPackage
+        try:
+            xlsx = XlsxPackage.from_bytes(bytes(data))
+            if not xlsx.get_sheet_names():
+                raise ValueError('no worksheets')
+        except Exception as error:
+            raise ValueError('The stream does not hold an Excel workbook') from error
+        self._chart_part._xlsx = xlsx
+        self._chart_part.mark_xlsx_dirty()
 
     def _invalidate_series_groups(self):
         """Mark series groups as needing rebuild."""
@@ -363,4 +543,3 @@ class ChartData(IChartData):
         self._series_groups = ChartSeriesGroupCollection()
         self._series_groups._init_internal([])
         self._series_groups_dirty = True
-        self._range = None

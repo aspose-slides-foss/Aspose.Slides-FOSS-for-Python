@@ -269,6 +269,31 @@ raise, and files this version writes are not byte-identical to the ones the last
   series' format writes nothing. A series' format in a loaded deck reads back, and stays with its
   series when other series are added or removed. `IChartSeries.format` is a new abstract member: a
   class implementing `IChartSeries` outside this library must now provide it.
+- **`ChartData.set_range()` rebuilds a chart from a range of its workbook.** Before, it stored the
+  formula and the chart kept its old data. Each column of the range is now a series; the first row
+  names the series when it holds text and no numbers, and the first column holds the categories when
+  it does too. In a scatter or bubble chart the first column holds every series' X values, and a
+  bubble series takes its sizes from the column after its Y values:
+
+  ```python
+  wb = chart.chart_data.chart_data_workbook
+  for r, row in enumerate([[None, "North", "South"], ["Q1", 12, 8], ["Q2", 15, 9]]):
+      for c, value in enumerate(row):
+          if value is not None:
+              wb.get_cell(0, r, c, value)
+  chart.chart_data.set_range("Sheet1!$A$1:$C$3")
+  ```
+
+  The chart's series take the new columns in order and keep their type and format; a series added
+  for an extra column takes the type of the last one, and series left without a column are removed.
+  The series and categories then read the cells, so editing a cell changes the chart, and
+  `get_range()` gives the cells they use. The formula names its sheet (`'My data'!A1:C3` quotes a name
+  with a space); a formula without one raises `ValueError`, and a range with no numbers in it, or on a
+  sheet the workbook does not have, raises `RuntimeError`.
+- **`ChartData.write_workbook_stream()` replaces a chart's embedded workbook** with the one a binary
+  stream holds, such as an `io.BytesIO` or a file opened with `"rb"`, read from its start. Bind the
+  chart to it with `set_range()`. A stream that holds no workbook raises `ValueError`, and bytes
+  rather than a stream raise `TypeError`.
 - **A conformance test suite** — 335 tests that write a file through the public API, open it as a ZIP
   archive and assert on the XML inside, never asking the library to read its own output back. See
   `tests/conformance/README.md`.
@@ -308,6 +333,19 @@ raise, and files this version writes are not byte-identical to the ones the last
 - **Editing a loaded chart's data no longer strips its series' colours.** Once a loaded chart's
   data was changed, it was written again from the data alone, and every series lost the fill and
   outline the file gave it. They are now kept.
+- **Reading a slide's shapes again no longer undoes edits to its charts.** Each read made a new copy
+  of every chart from the file as it was opened, and the copy was saved last, over the edited chart:
+  `slide.shapes[0].chart_data.series[0].data_points[0].value.data = 9`, followed by any other
+  `slide.shapes` read, saved the old value. A chart read again now shares the edited data.
+- **A chart with a series that has no name opens.** Loading one raised `AttributeError`.
+- **A chart value read from a workbook cell is the cell's value.** `value.data` returned the cell
+  object, and setting it stored the number beside the cell, so the chart kept the old one; it now
+  reads and writes the cell. An empty cell is written as a gap rather than as 0, and text in a value
+  cell as 0 rather than failing the save.
+- **A sheet name with a space or punctuation is quoted in a chart's formulas.** `My data!$B$1` is
+  not a formula PowerPoint or Excel can resolve; `'My data'!$B$1` is.
+- **A loaded chart's empty categories keep their places.** A category with no cached point was
+  dropped, which moved every later category onto the wrong data point.
 - **Chart types that share their XML element are written and read back as themselves.** Line and
   line with markers, pie and exploded pie, doughnut and exploded doughnut, and the scatter and radar
   variants differ only in what each series says. The library did not write it, so a `LINE` chart was

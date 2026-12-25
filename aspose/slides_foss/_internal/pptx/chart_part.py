@@ -419,24 +419,26 @@ class ChartPart:
         order_elem = ET.SubElement(ser, _ORDER)
         order_elem.set('val', str(series.order))
 
-        # Series name <c:tx>
+        # Series name <c:tx>; a series set_range found no name for has none.
         name_str = series.name.as_literal_string if series.name else f'Series {si+1}'
         name_cell = _name_cell(series.name)
-        tx = ET.SubElement(ser, _TX)
-        str_ref = ET.SubElement(tx, _STR_REF)
-        f_elem = ET.SubElement(str_ref, _F)
-        if name_cell is not None:
-            f_elem.text = _single_cell_ref(name_cell)
-        else:
-            col_ref = format_cell_ref(0, si + 1)
-            f_elem.text = f'Sheet1!${col_ref[0]}$1'
-        str_cache = ET.SubElement(str_ref, _STR_CACHE)
-        pt_count = ET.SubElement(str_cache, _PT_COUNT)
-        pt_count.set('val', '1')
-        pt = ET.SubElement(str_cache, _PT)
-        pt.set('idx', '0')
-        v = ET.SubElement(pt, _V)
-        v.text = name_str
+        if name_cell is not None or series.name is None or series.name._data is not None:
+            tx = ET.SubElement(ser, _TX)
+            str_ref = ET.SubElement(tx, _STR_REF)
+            f_elem = ET.SubElement(str_ref, _F)
+            if name_cell is not None:
+                f_elem.text = _single_cell_ref(name_cell)
+            else:
+                col_ref = format_cell_ref(0, si + 1)
+                f_elem.text = f'Sheet1!${col_ref[0]}$1'
+            str_cache = ET.SubElement(str_ref, _STR_CACHE)
+            pt_count = ET.SubElement(str_cache, _PT_COUNT)
+            pt_count.set('val', '1')
+            if name_cell is None or name_cell.value not in (None, ''):
+                pt = ET.SubElement(str_cache, _PT)
+                pt.set('idx', '0')
+                v = ET.SubElement(pt, _V)
+                v.text = name_str
 
         # Series format <c:spPr> — right after <c:tx> in every series type;
         # kept on the series across rebuilds, emitted only if it says anything.
@@ -505,11 +507,14 @@ class ChartPart:
             cat = ET.SubElement(ser, cat_tag)
             cat_str_ref = ET.SubElement(cat, _STR_REF)
             cat_f = ET.SubElement(cat_str_ref, _F)
-            cat_f.text = f'Sheet1!$A$2:$A${len(categories) + 1}'
+            cat_f.text = _cells_range(categories) or f'Sheet1!$A$2:$A${len(categories) + 1}'
             cat_cache = ET.SubElement(cat_str_ref, _STR_CACHE)
             cat_pt_count = ET.SubElement(cat_cache, _PT_COUNT)
             cat_pt_count.set('val', str(len(categories)))
             for ci, category in enumerate(categories):
+                # An empty category is a gap.
+                if category.value is None or (_value_cell(category) is not None and category.value == ''):
+                    continue
                 cat_pt = ET.SubElement(cat_cache, _PT)
                 cat_pt.set('idx', str(ci))
                 cat_v = ET.SubElement(cat_pt, _V)
@@ -541,12 +546,13 @@ class ChartPart:
                 # For other chart types, value holds it. Fall back either way.
                 # Value-less points are gaps in a sparse series — emit no pt.
                 dv = (dp.y_value if is_xy else None) or dp.value
-                if dv is None:
+                number = _cached_number(dv)
+                if number is None:
                     continue
                 val_pt = ET.SubElement(num_cache, _PT)
                 val_pt.set('idx', str(di))
                 val_v = ET.SubElement(val_pt, _V)
-                val_v.text = _format_num(dv.to_double())
+                val_v.text = _format_num(number)
 
             # Bubble size (bubble charts only)
             if dp_family == 'bubble':
@@ -568,13 +574,13 @@ class ChartPart:
                 bub_pt_count.set('val', str(len(data_points)))
                 for di, dp in enumerate(data_points):
                     # Size-less points are gaps in a sparse series — emit no pt.
-                    bs = dp.bubble_size
-                    if bs is None:
+                    size = _cached_number(dp.bubble_size)
+                    if size is None:
                         continue
                     bub_pt = ET.SubElement(bub_cache, _PT)
                     bub_pt.set('idx', str(di))
                     bub_v = ET.SubElement(bub_pt, _V)
-                    bub_v.text = _format_num(bs.to_double())
+                    bub_v.text = _format_num(size)
 
                 # Always emit <c:bubble3D> after bubbleSize — PowerPoint does
                 # the same for plain bubble series (val="0") and 3D ones (val="1").
@@ -919,6 +925,25 @@ def _name_cell(name_value):
     return None
 
 
+def _cached_number(value) -> Optional[float]:
+    """The number a chart caches for a value, or None for a gap: an empty
+    workbook cell is a gap, text in one counts as 0."""
+    if value is None:
+        return None
+    cell = _value_cell(value)
+    if cell is None:
+        return value.to_double()
+    data = cell.value
+    if data is None or data == '':
+        return None
+    if isinstance(data, (int, float)):
+        return float(data)
+    try:
+        return float(data)
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def _single_cell_ref(cell) -> str:
     """Build a `Sheet1!$A$1`-style reference from one cell."""
     col = _col_letters(cell.column)
@@ -930,7 +955,15 @@ def _single_cell_ref(cell) -> str:
             ws_name = ws.name
     except Exception:
         pass
-    return f'{ws_name}!${col}${row}'
+    return f'{_sheet_ref(ws_name)}!${col}${row}'
+
+
+def _sheet_ref(name: str) -> str:
+    """A sheet name as a formula writes it: quoted unless it is a plain word."""
+    import re
+    if re.match(r'^[A-Za-z_][A-Za-z0-9_.]*$', name):
+        return name
+    return "'%s'" % name.replace("'", "''")
 
 
 def _cells_range(values: list):
@@ -953,7 +986,7 @@ def _cells_range(values: list):
             ws_name = ws.name
     except Exception:
         pass
-    return f'{ws_name}!${col}${min(rows)}:${col}${max(rows)}'
+    return f'{_sheet_ref(ws_name)}!${col}${min(rows)}:${col}${max(rows)}'
 
 
 def _emit_xy_x_values(ser_elem: ET._Element, tag: str, x_values: list,
@@ -966,6 +999,16 @@ def _emit_xy_x_values(ser_elem: ET._Element, tag: str, x_values: list,
     from ...charts.DataSourceType import DataSourceType
 
     def _is_numeric(xv) -> bool:
+        cell = _value_cell(xv)
+        if cell is not None:
+            data = cell.value
+            if data is None or data == '' or (isinstance(data, (int, float)) and not isinstance(data, bool)):
+                return True
+            try:
+                float(data)
+                return True
+            except (TypeError, ValueError):
+                return False
         ds = getattr(xv, '_data_source_type', None)
         if ds == DataSourceType.STRING_LITERALS:
             return False
@@ -994,12 +1037,13 @@ def _emit_xy_x_values(ser_elem: ET._Element, tag: str, x_values: list,
         pt_count_elem = ET.SubElement(num_cache, _PT_COUNT)
         pt_count_elem.set('val', str(pt_count))
         for i, xv in enumerate(x_values):
-            if xv is None:
+            number = _cached_number(xv)
+            if number is None:
                 continue
             pt = ET.SubElement(num_cache, _PT)
             pt.set('idx', str(i))
             v = ET.SubElement(pt, _V)
-            v.text = _format_num(xv.to_double())
+            v.text = _format_num(number)
     else:
         str_ref = ET.SubElement(x_elem, _STR_REF)
         f_elem = ET.SubElement(str_ref, _F)
@@ -1008,7 +1052,7 @@ def _emit_xy_x_values(ser_elem: ET._Element, tag: str, x_values: list,
         pt_count_elem = ET.SubElement(str_cache, _PT_COUNT)
         pt_count_elem.set('val', str(pt_count))
         for i, xv in enumerate(x_values):
-            if xv is None:
+            if xv is None or (_value_cell(xv) is not None and xv.as_literal_string == ''):
                 continue
             pt = ET.SubElement(str_cache, _PT)
             pt.set('idx', str(i))

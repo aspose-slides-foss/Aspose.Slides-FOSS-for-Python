@@ -446,6 +446,16 @@ with slides.Presentation() as prs:
 `wb.get_cell(worksheet_index, row, column, value)` writes the value to the embedded XLSX workbook
 and returns a cell reference that the chart's series and categories bind to.
 
+To build the series and categories from a table already in the workbook, bind the chart to its
+range instead: each column becomes a series, named by the first row, with the first column as
+categories. `write_workbook_stream()` replaces the whole workbook first, from a binary stream:
+
+```python
+with open("sales.xlsx", "rb") as stream:
+    chart.chart_data.write_workbook_stream(stream)
+chart.chart_data.set_range("Sheet1!$A$1:$C$5")
+```
+
 ### Apply a Slide Transition
 
 ```python
@@ -923,6 +933,7 @@ each exposing its shapes through `Slide.shapes` (a `ShapeCollection`).
 - `ChartData`
   - `chart_data_workbook -> ChartDataWorkbook`, `series -> ChartSeriesCollection`,
     `categories -> ChartCategoryCollection`
+  - `set_range(formula)`, `get_range() -> str`, `write_workbook_stream(stream)`
 - `ChartDataWorkbook`
   - `get_cell(worksheetIndex, row, column, value) -> ChartDataCell`
 - `ChartSeries`
