@@ -90,6 +90,14 @@ raise, and files this version writes are not byte-identical to the ones the last
 
 ### Added
 
+- **Removing layout slides.** `presentation.layout_slides.remove_unused()` removes every layout slide
+  that no slide uses and keeps the slides and the layouts they use; on `master.layout_slides` it does
+  the same for one master. Single layouts are removed with `layout.remove()`,
+  `layout_slides.remove(layout)` and `master.layout_slides.remove_at(index)`. A layout that a slide
+  uses is refused with `RuntimeError`, and `remove()` ignores a layout that is not in the collection.
+  The layout's part, its relationships and its entry in the master go with it, and a picture nothing
+  else uses is left out of the saved file. These methods are abstract in `ILayoutSlide`,
+  `ILayoutSlideCollection` and `IMasterLayoutSlideCollection`.
 - **Slide size.** `Presentation.slide_size` returns a `SlideSize` with `size` (points), `type`
   (`SlideSizeType`) and `orientation` (`SlideOrientation`, settable). `set_size(type, scale_type)`
   applies one of 16 presets and keeps the current orientation; `set_size(width, height, scale_type)`
@@ -327,6 +335,12 @@ raise, and files this version writes are not byte-identical to the ones the last
 
 ### Fixed
 
+- **Layout slides come in the order PowerPoint shows them.** `presentation.layout_slides` and
+  `master.layout_slides` followed the order of the master's relationships, which carries no meaning,
+  instead of its `p:sldLayoutIdLst`. Code that picks a layout by index may get a different one: in a
+  new presentation `layout_slides[0]` is now *Title Slide*.
+- **`presentation.layout_slides` read before `masters.add_clone()` lists the cloned layouts.** It kept
+  the layouts it had when it was first read.
 - **`presentation.images` no longer lists the video and audio files of a deck.** They share
   `ppt/media/` with the pictures, and were listed as images with the content type
   `application/octet-stream`.

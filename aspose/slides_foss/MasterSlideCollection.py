@@ -147,6 +147,11 @@ class MasterSlideCollection(BaseCollection, IMasterSlideCollection):
         if hasattr(self._presentation, '_master_slides_map'):
             self._presentation._master_slides_map[dest_master_part_name] = master_slide
 
+        # A layout_slides collection handed out earlier gains the new layouts too
+        all_layouts = getattr(self._presentation, '_layout_slides_collection', None)
+        if all_layouts is not None:
+            all_layouts._layouts.extend(cloned_layouts)
+
         self._masters.append(master_slide)
         return master_slide
 

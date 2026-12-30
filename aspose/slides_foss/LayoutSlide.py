@@ -73,6 +73,15 @@ class LayoutSlide(BaseSlide, ILayoutSlide):
                 return SLT.CUSTOM
         return None
 
+    def remove(self) -> None:
+        """
+        Removes the layout slide from the presentation.
+
+        Raises:
+            RuntimeError: If a slide uses the layout slide, or it was already removed.
+        """
+        self._presentation_ref._remove_layout_slide(self)
+
 
 
 

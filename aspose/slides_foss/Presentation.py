@@ -66,6 +66,8 @@ class Presentation(StrictAttributes, IPresentation, IPresentationComponent):
         self._master_theme = None
         self._theme_part = None
         self._slide_size = None
+        # Parts that layout slides removed since loading used; see save()
+        self._removed_layout_parts: set[str] = set()
 
         # Parse arguments to determine which overload was called
         source: Optional[Union[str, BinaryIO]] = None
@@ -409,6 +411,47 @@ class Presentation(StrictAttributes, IPresentation, IPresentationComponent):
         self._ensure_layout_slides_parsed()
         return self._master_slides_map.get(part_name)
 
+    def _used_layout_part_names(self) -> set[str]:
+        """Part names of the layout slides that at least one slide uses."""
+        slides: Any = self.slides
+        return {slide._slide_part.layout_part_name for slide in slides}
+
+    def _remove_layout_slide(self, layout: Any) -> None:
+        """Remove a layout slide that no slide uses from its master and the package."""
+        self._ensure_layout_slides_parsed()
+        part_name = layout._part_name
+        if self._opc_package is None or self._layout_slides_map is None \
+                or self._layout_slides_map.get(part_name) is not layout:
+            raise RuntimeError('The layout slide has already been removed from the presentation')
+        if part_name in self._used_layout_part_names():
+            raise RuntimeError('Error removing layout slide: this layout slide is used in presentation.')
+
+        from ._internal.opc.reachability import related_parts
+        from ._internal.opc.relationships import REL_TYPES
+        from ._internal.pptx.layout_slide_part import LayoutSlidePart
+
+        # What the layout used (pictures, a theme override) stays available
+        # until the presentation is closed; save() leaves out what is unused.
+        layout._layout_part.save()
+        self._removed_layout_parts |= related_parts(
+            self._opc_package, part_name,
+            {REL_TYPES['slide_master'], REL_TYPES['slide_layout'], REL_TYPES['slide']})
+
+        for master in (self._master_slides_map or {}).values():
+            if any(item is layout for item in master._layout_slides_list):
+                master._master_part.remove_layout(part_name)
+                # In place: collections already handed out share this list
+                master._layout_slides_list[:] = [
+                    item for item in master._layout_slides_list if item is not layout]
+        LayoutSlidePart.delete(self._opc_package, part_name)
+
+        del self._layout_slides_map[part_name]
+        if self._layout_slides_collection is not None:
+            all_layouts = self._layout_slides_collection._layouts
+            all_layouts[:] = [item for item in all_layouts if item is not layout]
+        layout._master_resolver = None
+        layout._master_slide_cache = None
+
 
 
 
@@ -582,7 +625,11 @@ class Presentation(StrictAttributes, IPresentation, IPresentationComponent):
             raise ValueError("Saving specific slides is not supported; use save(fname, format) instead")
 
         # Perform the export
-        exporter.export(self._opc_package, destination, options)
+        if self._opc_package is None:
+            raise RuntimeError('The presentation has been disposed')
+        from ._internal.opc.reachability import unreachable_parts_omitted
+        with unreachable_parts_omitted(self._opc_package, self._removed_layout_parts):
+            exporter.export(self._opc_package, destination, options)
 
 
 

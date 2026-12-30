@@ -14,6 +14,18 @@ class MasterLayoutSlideCollection(LayoutSlideCollection, IMasterLayoutSlideColle
         """Internal initialization with list of layout slides."""
         self._layouts = layouts
 
+    def remove_at(self, index) -> None:
+        """
+        Removes the layout slide at the specified index.
+
+        Raises:
+            IndexError: If the index is negative or past the end.
+            RuntimeError: If a slide uses the layout slide.
+        """
+        if not 0 <= index < len(self._layouts):
+            raise IndexError(f"Layout slide index {index} out of range")
+        self.remove(self._layouts[index])
+
 
 
 

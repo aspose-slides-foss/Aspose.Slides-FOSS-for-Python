@@ -10,7 +10,7 @@ from typing import Optional, TYPE_CHECKING
 
 from .constants import NS, Elements, NAMESPACES
 from .timing_part import TimingPartMixin
-from ..opc import RelationshipsManager
+from ..opc import ContentTypesManager, RelationshipsManager
 from ..opc.relationships import REL_TYPES
 
 if TYPE_CHECKING:
@@ -140,6 +140,15 @@ class LayoutSlidePart(TimingPartMixin):
             elif part and part != '.':
                 resolved.append(part)
         return '/'.join(resolved)
+
+    @staticmethod
+    def delete(package: OpcPackage, part_name: str) -> None:
+        """Delete a layout slide, its .rels and its content type from the package."""
+        package.delete_part(part_name)
+        package.delete_part(RelationshipsManager._get_rels_part_name(part_name))
+        ct_manager = ContentTypesManager(package)
+        ct_manager.remove_override(part_name)
+        ct_manager.save()
 
     def save(self) -> None:
         """Save the layout slide XML back to the package."""

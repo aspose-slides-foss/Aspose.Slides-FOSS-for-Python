@@ -72,6 +72,9 @@ flowchart TD
 - Add, remove, clone, hide, and iterate slides through `SlideCollection` (`add_empty_slide()`,
   `remove_at()`, `add_clone()`) and `Slide` / `LayoutSlide` / `MasterSlide`, including per-slide
   visibility (`slide.hidden`) and layout/master relationships.
+- Remove layout slides — all that no slide uses with `prs.layout_slides.remove_unused()`, or one at
+  a time with `layout.remove()`, `layout_slides.remove(layout)` and
+  `master.layout_slides.remove_at(index)`.
 - Read and change the slide size through `prs.slide_size` — one of 16 `SlideSizeType` presets
   (4:3, 16:9, A4, Letter, …) or any size in points, landscape or portrait — optionally rescaling
   existing slide, layout and master content to fit (`SlideSizeScaleType.ENSURE_FIT`) or fill
@@ -885,6 +888,11 @@ each exposing its shapes through `Slide.shapes` (a `ShapeCollection`).
   - `add_empty_slide(layout) -> Slide`
   - `add_clone(slide) -> Slide`
   - `remove_at(index)`
+- `LayoutSlideCollection` (all layouts; `MasterSlide.layout_slides` holds those of one master)
+  - `get_by_type(type) -> LayoutSlide`
+  - `remove(layout)`, `remove_unused()`; `remove_at(index)` on a master's collection
+- `LayoutSlide`
+  - `master_slide -> MasterSlide`, `layout_type -> SlideLayoutType`, `remove()`
 - `BaseSlide` (common base for `Slide` / `LayoutSlide` / `MasterSlide`)
   - `shapes -> ShapeCollection`
   - `background -> Background`

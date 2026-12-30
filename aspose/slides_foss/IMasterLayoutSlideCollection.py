@@ -6,4 +6,9 @@ if TYPE_CHECKING:
     from .ILayoutSlide import ILayoutSlide
 
 class IMasterLayoutSlideCollection(ILayoutSlideCollection, ABC):
-    pass
+    """Represents a collections of all layout slides of defined master slide."""
+
+    @abstractmethod
+    def remove_at(self, index) -> None:
+        """Removes the layout slide at the specified index."""
+        ...

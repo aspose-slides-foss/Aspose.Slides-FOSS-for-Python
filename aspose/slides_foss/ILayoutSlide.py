@@ -26,6 +26,11 @@ class ILayoutSlide(IBaseSlide, ABC):
         """Returns layout type of this layout slide. Read-only ."""
         ...
 
+    @abstractmethod
+    def remove(self) -> None:
+        """Removes the layout slide from the presentation."""
+        ...
+
 
 
 

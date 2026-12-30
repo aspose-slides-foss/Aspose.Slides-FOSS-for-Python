@@ -68,13 +68,39 @@ class MasterSlidePart(TimingPartMixin):
 
     @property
     def layout_part_names(self) -> list[str]:
-        """Get list of layout slide part names from this master's relationships."""
+        """
+        Get the part names of this master's layout slides.
+
+        They come in the order of p:sldLayoutIdLst, which is the order PowerPoint
+        shows; the order of the relationships means nothing. A layout the list
+        does not name comes last.
+        """
         rels = self._rels_manager.get_relationships_by_type(REL_TYPES['slide_layout'])
+        if self._root is not None:
+            entries = self._root.iterfind(f"{NS.P}sldLayoutIdLst/{NS.P}sldLayoutId")
+            order = {entry.get(f"{NS.R}id"): index for index, entry in enumerate(entries)}
+            rels.sort(key=lambda rel: order.get(rel.id, len(order)))
         result = []
         for rel in rels:
             resolved = self._resolve_target(rel.target)
             result.append(resolved)
         return result
+
+    def remove_layout(self, layout_part_name: str) -> None:
+        """Remove a layout's relationship and its p:sldLayoutId, and save the part."""
+        if self._root is None:
+            return
+        for rel in self._rels_manager.get_relationships_by_type(REL_TYPES['slide_layout']):
+            if self._resolve_target(rel.target) != layout_part_name:
+                continue
+            for id_list in self._root.findall(f"{NS.P}sldLayoutIdLst"):
+                for entry in id_list.findall(f"{NS.P}sldLayoutId"):
+                    if entry.get(f"{NS.R}id") == rel.id:
+                        id_list.remove(entry)
+                if len(id_list) == 0:
+                    self._root.remove(id_list)
+            self._rels_manager.remove_relationship(rel.id)
+        self.save()
 
     def _resolve_target(self, target: str) -> str:
         """Resolve a relative target path to an absolute part name."""
