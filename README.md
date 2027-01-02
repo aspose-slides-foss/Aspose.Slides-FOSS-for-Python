@@ -26,6 +26,7 @@ text feel native to work with, with no Microsoft Office installation or COM inte
 ## At a Glance
 
 ```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TD
   subgraph StartingPoints["Starting Points"]
     direction TB
@@ -99,8 +100,7 @@ flowchart TD
 - Manage presentation themes through `Theme` (reached via `prs.master_theme`) — color schemes
   (`ColorScheme`: dark/light/accent1-6/hyperlink colors), font schemes (`FontScheme`: major/minor
   font collections), and format schemes (`FormatScheme`: fill, line, effect, and background-fill
-  styles) — and override individual master themes with `MasterThemeManager` (`override_theme`,
-  `is_override_theme_enabled`).
+  styles).
 - Add 3D formatting — bevel, camera, light rig, material, and extrusion depth — through
   `ThreeDFormat`, `Camera`, and `LightRig`.
 - Read and write presentation metadata with `DocumentProperties` (core, app, and custom
@@ -133,8 +133,9 @@ import aspose.slides_foss as slides
 
 **The PyPI release predates the source tree behind this page.** `pip install` gets `26.8.0`, and
 the changes listed in [CHANGELOG.md](CHANGELOG.md) under `## [Unreleased]` — including hyperlinks,
-which several examples on this page use, and the six distinct PowerPoint save formats — are not in
-that release. For the behaviour described here, install from the repository instead:
+which the Hyperlinks example under [Additional Examples](#additional-examples) uses, and the six
+distinct PowerPoint save formats — are not in that release. For the behaviour described here,
+install from the repository instead:
 
 ```bash
 pip install git+https://github.com/aspose-slides-foss/Aspose.Slides-FOSS-for-Python.git
@@ -172,6 +173,10 @@ Open an existing presentation, inspect it, and save a copy; then create a new on
 ```python
 import aspose.slides_foss as slides
 from aspose.slides_foss.export import SaveFormat
+
+# Start with a presentation on disk to open in the next step
+with slides.Presentation() as prs:
+    prs.save("input.pptx", SaveFormat.PPTX)
 
 # Open an existing presentation
 with slides.Presentation("input.pptx") as prs:
@@ -221,6 +226,25 @@ with slides.Presentation() as prs:
     fmt.fill_format.solid_fill_color.color = Color.from_argb(255, 0, 70, 127)
     prs.save("text.pptx", SaveFormat.PPTX)
 ```
+
+### Hyperlinks
+
+```python
+from aspose.slides_foss import Hyperlink, ShapeType
+import aspose.slides_foss as slides
+from aspose.slides_foss.export import SaveFormat
+
+with slides.Presentation() as prs:
+    shape = prs.slides[0].shapes.add_auto_shape(ShapeType.RECTANGLE, 50, 50, 400, 100)
+    tf = shape.add_text_frame("Read the report")
+    # On a single text portion ...
+    tf.paragraphs[0].portions[0].portion_format.hyperlink_click = "https://example.com/report"
+    # ... or on the whole shape, with a tooltip.
+    shape.hyperlink_mouse_over = Hyperlink("https://example.com", tooltip="Home")
+    prs.save("links.pptx", SaveFormat.PPTX)
+```
+
+Assigning `None` removes the link and the relationship it owns.
 
 ### Add a Table
 
@@ -276,9 +300,17 @@ the file yourself, which keeps the library out of the business of guessing encod
 handles open:
 
 ```python
+import base64
 import aspose.slides_foss as slides
 from aspose.slides_foss import ShapeType
 from aspose.slides_foss.export import SaveFormat
+
+# A real 1x1 PNG, just so this example has a genuine file on disk to embed
+_PNG_BYTES = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+)
+with open("picture.png", "wb") as fh:
+    fh.write(_PNG_BYTES)
 
 with slides.Presentation() as prs:
     with open("picture.png", "rb") as fh:
@@ -392,6 +424,34 @@ with slides.Presentation() as prs:
     prs.save("transition.pptx", SaveFormat.PPTX)
 ```
 
+### Animations
+
+```python
+from aspose.slides_foss import ShapeType
+import aspose.slides_foss as slides
+from aspose.slides_foss.animation import EffectType, EffectSubtype, EffectTriggerType
+from aspose.slides_foss.export import SaveFormat
+
+with slides.Presentation() as prs:
+    slide = prs.slides[0]
+    shape = slide.shapes.add_auto_shape(ShapeType.RECTANGLE, 100, 100, 300, 100)
+
+    # slide.timeline.main_sequence holds the slide's click/auto-triggered effects
+    sequence = slide.timeline.main_sequence
+    effect = sequence.add_effect(shape, EffectType.FADE, EffectSubtype.NONE, EffectTriggerType.ON_CLICK)
+
+    print(f"Effects in sequence: {sequence.count}")  # 1
+    print(f"Effect type: {effect.type}")              # EffectType.FADE
+
+    prs.save("animation.pptx", SaveFormat.PPTX)
+```
+
+`Sequence.add_effect()` also accepts a `Paragraph` (for per-paragraph text animation) or a chart
+series/category target; see the Animation entry in Detailed Member Reference below. For effects
+beyond the built-in presets, `BehaviorFactory` creates custom `ColorEffect`/`MotionEffect`/
+`RotationEffect`/`ScaleEffect`/`PropertyEffect` behaviors, and `MotionPath.points` builds a custom
+motion path, both attached to an `Effect.behaviors` collection.
+
 ### Group Shapes
 
 ```python
@@ -414,6 +474,11 @@ with slides.Presentation() as prs:
 import aspose.slides_foss as slides
 from aspose.slides_foss.export import SaveFormat, MarkdownSaveOptions, Flavor, NewLineType
 
+# Build a two-slide presentation on disk to open in the next step
+with slides.Presentation() as prs:
+    prs.slides.add_empty_slide(prs.slides[0].layout_slide)
+    prs.save("input.pptx", SaveFormat.PPTX)
+
 with slides.Presentation("input.pptx") as prs:
     # Save the whole presentation with default options
     prs.save("output.md", SaveFormat.MD)
@@ -435,10 +500,90 @@ with slides.Presentation("input.pptx") as prs:
 Text frames, tables, lists, titles/subtitles (as headings), comments, and chart data are
 exported; the export is text-only, so images, media, and SmartArt are skipped.
 
+### Read Presentation Theme Properties
+
+```python
+import aspose.slides_foss as slides
+
+with slides.Presentation() as prs:
+    theme = prs.master_theme
+    accent1 = theme.color_scheme.accent1.color
+    print(f"accent1 = rgb({accent1.r}, {accent1.g}, {accent1.b})")
+    print("heading font:", theme.font_scheme.major.latin_font.font_name)
+```
+
+`theme.format_scheme` exposes the same theme's fill, line, effect, and background-fill style
+collections (`FormatScheme.fill_styles` / `line_styles` / `effect_styles` /
+`background_fill_styles`) for reading the other theme-defined style presets the same way.
+
+### Add 3D Depth and Lighting to a Shape
+
+```python
+from aspose.slides_foss import ShapeType
+import aspose.slides_foss as slides
+from aspose.slides_foss.export import SaveFormat
+from aspose.slides_foss.CameraPresetType import CameraPresetType
+from aspose.slides_foss.LightRigPresetType import LightRigPresetType
+from aspose.slides_foss.LightingDirection import LightingDirection
+from aspose.slides_foss.MaterialPresetType import MaterialPresetType
+
+with slides.Presentation() as prs:
+    shape = prs.slides[0].shapes.add_auto_shape(ShapeType.RECTANGLE, 50, 50, 300, 150)
+
+    three_d = shape.three_d_format
+    three_d.extrusion_height = 20
+    three_d.material = MaterialPresetType.PLASTIC
+
+    three_d.camera.camera_type = CameraPresetType.ISOMETRIC_OFF_AXIS_1_LEFT
+    three_d.camera.field_of_view_angle = 45
+
+    three_d.light_rig.light_type = LightRigPresetType.THREE_PT
+    three_d.light_rig.direction = LightingDirection.TOP
+
+    prs.save("shape3d.pptx", SaveFormat.PPTX)
+```
+
+### Style Lines and Shape Effects
+
+```python
+from aspose.slides_foss import ShapeType
+import aspose.slides_foss as slides
+from aspose.slides_foss.export import SaveFormat
+from aspose.slides_foss.drawing import Color
+from aspose.slides_foss.LineDashStyle import LineDashStyle
+from aspose.slides_foss.LineCapStyle import LineCapStyle
+from aspose.slides_foss.LineJoinStyle import LineJoinStyle
+
+with slides.Presentation() as prs:
+    shape = prs.slides[0].shapes.add_auto_shape(ShapeType.RECTANGLE, 50, 50, 300, 150)
+
+    line = shape.line_format
+    line.width = 3.0
+    line.dash_style = LineDashStyle.DASH
+    line.cap_style = LineCapStyle.ROUND
+    line.join_style = LineJoinStyle.BEVEL
+
+    effects = shape.effect_format
+    effects.enable_outer_shadow_effect()
+    effects.outer_shadow_effect.blur_radius = 6
+    effects.outer_shadow_effect.distance = 4
+    effects.outer_shadow_effect.shadow_color.color = Color.from_argb(255, 0, 0, 0)
+
+    effects.enable_glow_effect()
+    effects.glow_effect.radius = 8
+    effects.glow_effect.color.color = Color.from_argb(255, 255, 215, 0)
+
+    effects.set_blur_effect(5, False)
+
+    prs.save("line_effects.pptx", SaveFormat.PPTX)
+```
+
+`InnerShadow`, `Reflection`, and `SoftEdge` follow the same `enable_*_effect()` /
+`*_effect` read-back pattern as `OuterShadow` and `Glow` above.
+
 </details>
 
 ## API Reference
-
 The primary entry point is `Presentation`, which owns a `SlideCollection` of `Slide` objects,
 each exposing its shapes through `Slide.shapes` (a `ShapeCollection`).
 
@@ -453,9 +598,9 @@ each exposing its shapes through `Slide.shapes` (a `ShapeCollection`).
 | `AdjustValueCollection` | Reprasents a collection of shape's adjustments. |
 | `AutoShape` | Represents an AutoShape. |
 | `Background` | Represents background of a slide. |
-| `BaseHandoutNotesSlideHeaderFooterManager` | Common base class for the header/footer visibility managers shared by handout and notes slides. |
+| `BaseHandoutNotesSlideHeaderFooterManager` | Class in the Slides PYTHON API. |
 | `BasePortionFormat` | Common text portion formatting properties. |
-| `BaseShapeLock` | Common base class for shape-specific lock settings, extended by `GroupShapeLock` and `PictureFrameLock`. |
+| `BaseShapeLock` | Class in the Slides PYTHON API. |
 | `BaseSlide` | Represents common data for all slide types. |
 | `BulletFormat` | Represents paragraph bullet formatting properties. |
 | `Camera` | Represents Camera. |
@@ -475,16 +620,103 @@ each exposing its shapes through `Slide.shapes` (a `ShapeCollection`).
 | `FillFormat` | Represents a fill formatting options. |
 | `FontData` | Represents a font definition. |
 | `Fonts` | Fonts collection. |
-| `GeometryShape` | Abstract base class for shapes with adjustable preset geometry, extended by `AutoShape` and `PictureFrame`. |
+| `GeometryShape` | GeometryShape provides raw_frame, frame, line_format, three_d_format, effect_format, fill_format, hidden, z_order_position, connection_site_count, and rotation properties to fully describe a shape's geometry and appearance. |
 | `GlobalLayoutSlideCollection` | Represents a collection of all layout slides in presentation. |
 | `GradientFormat` | Represent a gradient format. |
 | `GradientStop` | Represents a gradient format. |
 | `GradientStopCollection` | Represnts a collection of gradient stops. |
-| `GraphicalObject` | Abstract base class for slide-embedded graphical objects that support placeholder association, locking, and custom data (extends `Shape`). |
+| `GraphicalObject` | Class with 2 methods and 31 properties. |
 | `GraphicalObjectLock` | Class extending BaseShapeLock. |
 | `GroupShape` | Represents a group of shapes on a slide. |
 | `GroupShapeLock` | Determines which operations are disabled on the parent GroupShape. |
 | `HeadingPair` | Represents a 'Heading pair' property of the document. |
+| `IAdjustValue` | Represents a geometry shape's adjustment value. |
+| `IAdjustValueCollection` | Reprasents a collection of shape's adjustments. |
+| `IAnimationTimeLine` | Represents timeline of animation. |
+| `IAutoShape` | Represents an AutoShape. |
+| `IBackground` | Represents background of a slide. |
+| `IBackgroundEffectiveData` | Immutable object which contains effective background properties. |
+| `IBasePortionFormat` | This class contains the text portion formatting properties. |
+| `IBaseShapeLock` | Represents Shape lock (disabled operation). |
+| `IBaseSlide` | Represents common data for all slide types. |
+| `IBulkTextFormattable` | Represents an object with possibility of bulk setting child text elements' formats. |
+| `IBulletFormat` | Represents paragraph bullet formatting properties. |
+| `ICamera` | Represents Camera. |
+| `ICell` | Represents a cell in a table. |
+| `ICellCollection` | Represents a collection of cells. |
+| `ICellFormat` | Represents format of a table cell. |
+| `IColorFormat` | Represents a color used in a presentation. |
+| `IColumn` | Represents a column in a table. |
+| `IColumnCollection` | Represents collection of columns in a table. |
+| `IComment` | Represents a comment on a slide. |
+| `ICommentAuthor` | Represents an author of comments. |
+| `ICommentAuthorCollection` | Represents a collection of comment authors. |
+| `ICommentCollection` | Represents a collection of comments of one author. |
+| `ICommentList` | list subclass that also exposes .length for API compatibility. |
+| `IConnector` | Represents a connector. |
+| `IDocumentProperties` | Represents properties of a presentation. |
+| `IEffectFormat` | Represents effect properties of shape. |
+| `IEffectParamSource` | Class extending ABC. |
+| `IFillFormat` | Represents a fill formatting options. |
+| `IFillParamSource` | Class extending ABC. |
+| `IFontData` | Represents a font definition. |
+| `IFonts` | Represents fonts collection. |
+| `IGeometryShape` | Represents the parent class for all geometric shapes. |
+| `IGlobalLayoutSlideCollection` | Represents a collection of all layout slides in presentation. |
+| `IGradientFormat` | Represent a gradient format. |
+| `IGradientStop` | Represents a gradient format. |
+| `IGradientStopCollection` | Represnts a collection of gradient stops. |
+| `IGraphicalObject` | Represents abstract graphical object. |
+| `IGroupShape` | Represents a group of shapes on a slide. |
+| `IGroupShapeLock` | Determines which operations are disabled on the parent GroupShape. |
+| `IHeadingPair` | Represents a 'Heading pair' property of the document. |
+| `IImage` | Represents a raster or vector image. |
+| `IImageCollection` | Represents collection of PPImage. |
+| `ILayoutSlide` | Represents a layout slide. |
+| `ILayoutSlideCollection` | Represents a base class for collection of a layout slides. |
+| `ILightRig` | Represents LightRig. |
+| `ILineFillFormat` | Represents properties for lines filling. |
+| `ILineFormat` | Represents format of a line. |
+| `ILineParamSource` | Class extending ABC. |
+| `ILoadOptions` | Class extending ABC. |
+| `IMasterLayoutSlideCollection` | Class with 2 methods and 2 properties. |
+| `IMasterSlide` | Represents a master slide in a presentation. |
+| `IMasterSlideCollection` | Represents a collection of master slides. |
+| `INotesSize` | Represents a size of notes slide. |
+| `INotesSlide` | Represents a notes slide in a presentation. |
+| `INotesSlideHeaderFooterManager` | Represents manager which holds behavior of the notes slide placeholders, including header placeholder. |
+| `INotesSlideManager` | Notes slide manager. |
+| `IPPImage` | Represents an image in a presentation. |
+| `IParagraph` | Represents a paragraph of a text. |
+| `IParagraphCollection` | Represents a collection of a paragraphs. |
+| `IParagraphFormat` | This class contains the paragraph formatting properties. |
+| `IPatternFormat` | Represents a pattern to fill a shape. |
+| `IPictureFillFormat` | Represents a picture fill style. |
+| `IPictureFrame` | Represents a frame with a picture inside. |
+| `IPictureFrameLock` | Determines which operations are disabled on the parent PictureFrameEx. |
+| `IPortion` | Represents a portion of text inside a text paragraph. |
+| `IPortionCollection` | Represents a collection of a portions. |
+| `IPortionFormat` | Class with 0 methods and 29 properties. |
+| `IPresentation` | Presentation document. |
+| `IPresentationComponent` | Represents a component of a presentation. |
+| `IRow` | Represents a row in a table. |
+| `IRowCollection` | Represents table row collection. |
+| `ISection` | Class extending ABC. |
+| `IShape` | Represents a shape on a slide. |
+| `IShapeBevel` | Represents properties of shape's main face relief. |
+| `IShapeCollection` | Represents a collection of shapes. |
+| `IShapeFrame` | Represents shape frame's properties. |
+| `ISlide` | Represents a slide in a presentation. |
+| `ISlideCollection` | Represents a collection of a slides. |
+| `ISlideComponent` | Represents a component of a slide. |
+| `ISlideShowTransition` | Represents slide show transition. |
+| `ISlidesPicture` | Represents a picture in a presentation. |
+| `ITable` | Represents a table on a slide. |
+| `ITableFormat` | Represents format of a table. |
+| `ITextFrame` | Represents a TextFrame. |
+| `ITextFrameFormat` | Contains the TextFrame's formatting properties. |
+| `IThreeDFormat` | Represents 3-D properties. |
+| `IThreeDParamSource` | Class extending ABC. |
 | `Image` | Represents a raster or vector image. |
 | `ImageCollection` | Represents collection of PPImage. |
 | `Images` | Methods to instantiate and work with . |
@@ -530,7 +762,7 @@ each exposing its shapes through `Slide.shapes` (a `ShapeCollection`).
 
 #### Enumerations
 
-| Enumeration | Description |
+| Class | Description |
 |---|---|
 | `BackgroundType` | Defines the slide background fill source. |
 | `BevelPresetType` | Constants which define 3D bevel of shape. |
@@ -576,8 +808,6 @@ each exposing its shapes through `Slide.shapes` (a `ShapeCollection`).
 | `TextVerticalType` | Determines vertical writing mode for a text. |
 | `TileFlip` | Defines tile flipping mode. |
 
----
-
 ### Animation
 
 | Class | Description |
@@ -593,6 +823,30 @@ each exposing its shapes through `Slide.shapes` (a `ShapeCollection`).
 | `CommandEffect` | Represent command effect behavior of effect. |
 | `Effect` | Represents animation effect. |
 | `FilterEffect` | Represent filter effect behavior of effect. |
+| `IBehavior` | Represent base class behavior of effect. |
+| `IBehaviorCollection` | Represents collection of behavior effects. |
+| `IBehaviorFactory` | Allows to create animation effects. |
+| `IBehaviorProperty` | Represent property types for animation behavior. |
+| `IBehaviorPropertyCollection` | Represents timing properties for the effect behavior. |
+| `IColorEffect` | Represents a color effect for an animation behavior. |
+| `IColorOffset` | Represent color offset. |
+| `ICommandEffect` | Represents a command effect for an animation behavior. |
+| `IEffect` | Represents animation effect. |
+| `IFilterEffect` | Represent filter effect of behavior. |
+| `IMotionCmdPath` | Represent one command of a path. |
+| `IMotionEffect` | Represent motion effect behavior of effect. |
+| `IMotionPath` | Represent motion path. |
+| `IPoint` | Represent animation point. |
+| `IPointCollection` | Represents a collection of portions. |
+| `IPropertyEffect` | Represent property effect behavior. |
+| `IRotationEffect` | Represent rotation behavior of effect. |
+| `IScaleEffect` | Represents animation scale effect. |
+| `ISequence` | Represents sequence (collection of effects). |
+| `ISequenceCollection` | Represents collection of interactive sequences. |
+| `ISetEffect` | Represents a set effect for an animation behavior. |
+| `ITextAnimation` | Represent text animation. |
+| `ITextAnimationCollection` | Represents collection of text animations. |
+| `ITiming` | Represents animation timing. |
 | `MotionCmdPath` | Represent one command of a path. |
 | `MotionEffect` | Represent motion effect behavior of effect. |
 | `MotionPath` | Represent motion path. |
@@ -610,7 +864,7 @@ each exposing its shapes through `Slide.shapes` (a `ShapeCollection`).
 
 #### Enumerations
 
-| Enumeration | Description |
+| Class | Description |
 |---|---|
 | `AfterAnimationType` | Represents the after animation type of an animation effect. |
 | `AnimateTextType` | Represents the animate text type of an animation effect. |
@@ -638,8 +892,6 @@ each exposing its shapes through `Slide.shapes` (a `ShapeCollection`).
 | `PropertyCalcModeType` | Represent calc mode for animation property. |
 | `PropertyValueType` | Represent property value types. |
 
----
-
 ### Charts
 
 | Class | Description |
@@ -658,7 +910,7 @@ each exposing its shapes through `Slide.shapes` (a `ShapeCollection`).
 | `ChartDataWorksheet` | Represents a worksheet in the chart data workbook. |
 | `ChartLinesFormat` | Represents gridlines format properties. |
 | `ChartPlotArea` | Represents rectangle where chart should be plotted. |
-| `ChartPortionFormat` | Chart portion formatting — wraps `<a:defRPr>` inside `<c:txPr>`. |
+| `ChartPortionFormat` | Chart portion formatting — wraps inside . |
 | `ChartSeries` | Represents a chart series. |
 | `ChartSeriesCollection` | Represents collection of chart series. |
 | `ChartSeriesGroup` | Represents group of series. |
@@ -676,6 +928,62 @@ each exposing its shapes through `Slide.shapes` (a `ShapeCollection`).
 | `ErrorBarsCustomValues` | Specifies the error bar values for a single data point. |
 | `ErrorBarsFormat` | Represents error bars of chart series. |
 | `Format` | Represents chart format properties (fill, line, effect, 3D). |
+| `IActualLayout` | Specifies actual position of a chart element. |
+| `IAxesManager` | Provides access to chart axes. |
+| `IAxis` | Encapsulates the object that represents a chart's axis. |
+| `IAxisFormat` | Represents chart format properties. |
+| `IBaseChartValue` | Represents a value of a chart. |
+| `IChart` | Represents an graphic chart on a slide. |
+| `IChartCategory` | Represents chart categories. |
+| `IChartCategoryCollection` | Represents collection of. |
+| `IChartCategoryLevelsManager` | Managed container of the values of the chart category levels. |
+| `IChartCellCollection` | Represents collection of a cells with data. |
+| `IChartComponent` | Represents a component of a chart. |
+| `IChartData` | Represents data used for a chart plotting. |
+| `IChartDataCell` | Represents cell for chart data. |
+| `IChartDataPoint` | Represents series data point. |
+| `IChartDataPointCollection` | Represents collection of a series data point. |
+| `IChartDataWorkbook` | Provides access to embedded Excel workbook. |
+| `IChartDataWorksheet` | Represents worksheet associated with. |
+| `IChartDataWorksheetCollection` | Represents the collection of worksheets of chart data workbook. |
+| `IChartLinesFormat` | Represents gridlines format properties. |
+| `IChartParagraphFormat` | Represents a paragraph formatting properties of a chart. |
+| `IChartPlotArea` | Represents chart title properties. |
+| `IChartPortionFormat` | Represents the chart portion formatting properties used in charts. |
+| `IChartSeries` | Represents a chart series. |
+| `IChartSeriesCollection` | Represents collection of. |
+| `IChartSeriesGroup` | Represents group of series. |
+| `IChartSeriesGroupCollection` | Represents the collection of groups of combinable series. |
+| `IChartSeriesReadonlyCollection` | Represents a readonly collection of. |
+| `IChartTextBlockFormat` | Represents formatting properties for chart text elements. |
+| `IChartTextFormat` | Chart operate with restricted set of text format properties. |
+| `IChartTitle` | Represents chart title properties. |
+| `IChartWall` | Represents walls on 3d charts. |
+| `IDataLabel` | Represents a series labels. |
+| `IDataLabelCollection` | Represents a series labels. |
+| `IDataLabelFormat` | Represents formatting options for DataLabel. |
+| `IDataSourceTypeForErrorBarsCustomValues` | Specifies types of values in ChartDataPoint.ErrorBarsCustomValues properties list. |
+| `IDataTable` | Represents data table properties. |
+| `IDoubleChartValue` | Represent double value which can be stored in pptx presentation document in two ways: 1) in cell/cells of workbook related to chart; 2) as literal value. |
+| `IErrorBarsCustomValues` | Specifies the errors bar values. |
+| `IErrorBarsFormat` | Represents error bars of chart series. |
+| `IFormat` | Represents chart format properties. |
+| `IFormattedTextContainer` | Represents chart text format. |
+| `ILayoutable` | Specifies the exact position of a chart element. |
+| `ILegend` | Represents chart's legend properties. |
+| `ILegendEntryCollection` | Represents legends collection. |
+| `ILegendEntryProperties` | Represents legend properties of a chart. |
+| `IMarker` | Represents marker of a chert. |
+| `IMultipleCellChartValue` | Represents a collection of a chart cells. |
+| `IOverridableText` | Represents overridable text for a chart. |
+| `IPieSplitCustomPointCollection` | Represents a collection of points that shall be drawn in the second pie or bar on a bar-of-pie or pie-of-pie chart with a custom split. |
+| `IRotation3D` | Represents 3D rotation of a chart. |
+| `ISingleCellChartValue` | Represents a chart data cell. |
+| `IStringChartValue` | Represent string value which can be stored in pptx presentation document in two ways: 1) in cell/cells of workbook related to chart; 2) as literal value. |
+| `IStringOrDoubleChartValue` | Represent string or double value which can be stored in pptx presentation document in two ways: 1) in cell/cells of workbook related to chart; 2) as literal value. |
+| `ITrendline` | Class represents trend line of chart series. |
+| `ITrendlineCollection` | Represents a collection of TrendlineEx. |
+| `IUpDownBarsManager` | Provide access to up/down bars of Line- or Stock-chart. |
 | `Legend` | Represents chart's legend properties. |
 | `LegendEntryCollection` | Collection of legend entries. |
 | `LegendEntryProperties` | Represents legend properties of a chart entry. |
@@ -688,7 +996,7 @@ each exposing its shapes through `Slide.shapes` (a `ShapeCollection`).
 
 #### Enumerations
 
-| Enumeration | Description |
+| Class | Description |
 |---|---|
 | `AxisPositionType` | Determines a position of axis. |
 | `BubbleSizeRepresentationType` | Specifies the possible ways to represent data as bubble chart sizes. |
@@ -713,8 +1021,6 @@ each exposing its shapes through `Slide.shapes` (a `ShapeCollection`).
 | `TimeUnitType` | Represents the base unit for the category axis. |
 | `TrendlineType` | Represents type of trend line. |
 
----
-
 ### Drawing
 
 | Class | Description |
@@ -724,8 +1030,6 @@ each exposing its shapes through `Slide.shapes` (a `ShapeCollection`).
 | `Size` | Represents a 2D size with integer dimensions, equivalent to System.Drawing.Size. |
 | `SizeF` | Represents a 2D size with float dimensions, equivalent to System.Drawing.SizeF. |
 
----
-
 ### Effects
 
 | Class | Description |
@@ -733,22 +1037,47 @@ each exposing its shapes through `Slide.shapes` (a `ShapeCollection`).
 | `Blur` | Represents a Blur effect that is applied to the entire shape, including its fill. |
 | `FillOverlay` | Represents a Fill Overlay effect. |
 | `Glow` | Represents a Glow effect, in which a color blurred outline is added outside the edges of the object. |
-| `ImageTransformOperation` | Common base class for shape visual effects (`Blur`, `Glow`, `OuterShadow`, `InnerShadow`, `Reflection`, `SoftEdge`, and more). |
+| `IBlur` | Represents a Blur effect that is applied to the entire shape, including its fill. |
+| `IFillOverlay` | Represents a Fill Overlay effect. |
+| `IGlow` | Represents a Glow effect, in which a color blurred outline is added outside the edges of the object. |
+| `IImageTransformOperation` | Class extending ABC. |
+| `IInnerShadow` | Represents a inner shadow effect. |
+| `IOuterShadow` | Represents an Outer Shadow effect. |
+| `IPresetShadow` | Represents a Preset Shadow effect. |
+| `IReflection` | Represents a reflection effect. |
+| `ISoftEdge` | Represents a Soft Edge effect. |
+| `ImageTransformOperation` | Class with 1 method and 3 properties. |
 | `InnerShadow` | Represents a Inner Shadow effect. |
 | `OuterShadow` | Represents an Outer Shadow effect. |
 | `PresetShadow` | Represents a Preset Shadow effect. |
 | `Reflection` | Represents a Reflection effect. |
 | `SoftEdge` | Represents a soft edge effect. |
 
----
-
 ### Export
 
-| Enumeration | Description |
+| Class | Description |
 |---|---|
+| `ISaveOptions` | Options that control how a presentation is saved. |
+| `MarkdownSaveOptions` | Represents options that control how presentation should be saved to markdown. |
+| `SaveOptions` | Abstract class with options that control how a presentation is saved. |
+
+#### Enumerations
+
+| Class | Description |
+|---|---|
+| `Flavor` | All markdown specifications used in program. |
+| `HandleRepeatedSpaces` | Specifies how repeated regular space characters should be handled during Markdown export. |
+| `MarkdownExportType` | Type of rendering document. |
+| `NewLineType` | Type of new line that will be used in generated document. |
 | `SaveFormat` | Constants which define the format of a saved presentation. |
 
----
+### Navigation
+
+| Class | Description |
+|---|---|
+| `Hyperlink` | Represents a hyperlink to an external target. |
+| `IHyperlink` | Represents a hyperlink. |
+| `IHyperlinkContainer` | Represents an object that can carry hyperlinks. |
 
 ### Slideshow
 
@@ -759,18 +1088,94 @@ each exposing its shapes through `Slide.shapes` (a `ShapeCollection`).
 | `EmptyTransition` | Empty slide transition effect. |
 | `FlyThroughTransition` | Fly-through slide transition effect. |
 | `GlitterTransition` | Glitter slide transition effect. |
+| `ICornerDirectionTransition` | Corner direction slide transition effect. |
+| `IEightDirectionTransition` | Eight direction slide transition effect. |
+| `IEmptyTransition` | Empty slide transition effect. |
+| `IFlyThroughTransition` | Fly-through slide transition effect. |
+| `IGlitterTransition` | Glitter slide transition effect. |
+| `IInOutTransition` | In-Out slide transition effect. |
+| `ILeftRightDirectionTransition` | Left-right direction slide transition effect. |
+| `IMorphTransition` | Ripple slide transition effect. |
+| `IOptionalBlackTransition` | Optional black slide transition effect. |
+| `IOrientationTransition` | Orientation slide transition effect. |
+| `IRevealTransition` | Reveal slide transition effect. |
+| `IRippleTransition` | Ripple slide transition effect. |
+| `IShredTransition` | Shred slide transition effect. |
+| `ISideDirectionTransition` | Side direction slide transition effect. |
+| `ISplitTransition` | Split slide transition effect. |
+| `ITransitionValueBase` | Represents base class for slide transition effects. |
+| `IWheelTransition` | Wheel slide transition effect. |
+| `InOutTransition` | In-Out slide transition effect. |
+| `LeftRightDirectionTransition` | Left-right direction slide transition effect. |
+| `MorphTransition` | Morph slide transition effect. |
+| `OptionalBlackTransition` | Optional black slide transition effect. |
+| `OrientationTransition` | Orientation slide transition effect. |
+| `RevealTransition` | Reveal slide transition effect. |
+| `RippleTransition` | Ripple slide transition effect. |
+| `ShredTransition` | Shred slide transition effect. |
+| `SideDirectionTransition` | Side direction slide transition effect. |
+| `SlideShowTransition` | Represents slide show transition. |
+| `SplitTransition` | Split slide transition effect. |
+| `TransitionValueBase` | Base class for slide transition effects. |
+| `WheelTransition` | Wheel slide transition effect. |
 
----
+#### Enumerations
+
+| Class | Description |
+|---|---|
+| `TransitionCornerAndCenterDirectionType` | Specifies a direction restricted to the corners and center. |
+| `TransitionCornerDirectionType` | Represent corner direction transition types. |
+| `TransitionEightDirectionType` | Represent eight direction transition types. |
+| `TransitionInOutDirectionType` | Represent in or out direction transition types. |
+| `TransitionLeftRightDirectionType` | Specifies a direction restricted to the values of left and right. |
+| `TransitionMorphType` | Represent a type of morph transition. |
+| `TransitionPattern` | Specifies a geometric pattern that tiles together to fill a larger area. |
+| `TransitionShredPattern` | Specifies a geometric shape that tiles together to fill a larger area. |
+| `TransitionSideDirectionType` | Represent side direction transition types. |
+| `TransitionSoundMode` | Represent sound mode of transition. |
+| `TransitionSpeed` | Represent transition speed types. |
+| `TransitionType` | Represent slide show transition type. |
 
 ### Theme
 
 | Class | Description |
 |---|---|
+| `BaseOverrideThemeManager` | Base class for classes that provide access to different types of overriden themes. |
+| `BaseThemeManager` | Base class for classes that provide access to different types of themes. |
+| `ColorScheme` | Stores theme-defined colors. |
+| `EffectStyle` | Represents an effect style. |
+| `EffectStyleCollection` | Represents a collection of effect styles. |
+| `ExtraColorScheme` | Represents an additional color scheme which can be assigned to a slide. |
+| `ExtraColorSchemeCollection` | Represents a collection of additional color schemes. |
 | `FillFormatCollection` | Represents the collection of fill styles. |
+| `FontScheme` | Stores theme-defined fonts. |
 | `FormatScheme` | Stores theme-defined formats for the shapes. |
+| `IColorScheme` | Stores theme-defined colors. |
+| `IEffectStyle` | Represents an effect style. |
+| `IEffectStyleCollection` | Represents a collection of effect styles. |
+| `IExtraColorScheme` | Represents an additional color scheme which can be assigned to a slide. |
+| `IExtraColorSchemeCollection` | Represents a collection of additional color schemes. |
+| `IFillFormatCollection` | Represents the collection of fill styles. |
+| `IFontScheme` | Stores theme-defined fonts. |
+| `IFormatScheme` | Stores theme-defined formats for the shapes. |
+| `ILineFormatCollection` | Represents the collection of line styles. |
+| `IMasterTheme` | Represents a master theme. |
+| `IMasterThemeManager` | Provides access to presentation master theme. |
+| `IMasterThemeable` | Represent master theme manager. |
+| `IOverrideTheme` | Represents a overriding theme. |
+| `IOverrideThemeManager` | Provides access to different types of overriden themes. |
+| `IOverrideThemeable` | Represents override theme manager. |
+| `ITheme` | Represents a theme. |
+| `IThemeManager` | Represent theme properties. |
+| `IThemeable` | Represents objects that can be themed with . |
+| `LayoutSlideThemeManager` | Provides access to layout slide theme overriden. |
 | `LineFormatCollection` | Represents the collection of line styles. |
-
----
+| `MasterTheme` | Represents a master theme. |
+| `MasterThemeManager` | Provides access to presentation master theme. |
+| `NotesSlideThemeManager` | Provides access to notes slide theme overriden. |
+| `OverrideTheme` | Represents a overriding theme. |
+| `SlideThemeManager` | Provides access to slide theme overriden. |
+| `Theme` | Represents a theme. |
 
 #### Detailed Member Reference
 
@@ -924,7 +1329,6 @@ each exposing its shapes through `Slide.shapes` (a `ShapeCollection`).
 - `TransitionType`: 57 values (including `None`), e.g. `Circle`, `Fade`, `Dissolve`, `Wheel`
 
 </details>
-
 ## Documentation & Resources
 
 - **[Getting started guide](https://docs.aspose.org/slides/python/)** — installation,
@@ -952,9 +1356,11 @@ The following are not implemented, and the API member is absent rather than pres
   the OOXML presentation family — `Pptx`, `Pptm`, `Ppsx`, `Ppsm`, `Potx`, `Potm` — through a
   registered exporter, and `SaveFormat.MD` through a separate Markdown export path; every other
   `SaveFormat` value raises `ValueError` at save time, naming the formats that do work.
-- SmartArt, OLE objects, and mathematical text are not yet implemented and raise
-  `NotImplementedError`.
-- VBA macros and digital signatures are not yet implemented.
+- SmartArt, OLE objects, mathematical text, and VBA macros are not yet implemented. A SmartArt
+  graphic frame is silently dropped from `Slide.shapes` rather than raising an error — the one
+  method in the package that raises `NotImplementedError` for an absent capability is
+  `TextAnimation.add_effect()`; nothing else does.
+- Digital signatures are not yet implemented.
 - Action settings other than external hyperlinks are not yet implemented.
 - `TextAnimation.add_effect` is explicitly stubbed and raises `NotImplementedError`.
 - **Presentation sections**: `Presentation.sections` does not exist.
@@ -967,10 +1373,17 @@ The following are not implemented, and the API member is absent rather than pres
   `SaveFormat.POTX` under a `.pptx` name writes a genuine template whose declared content type
   disagrees with the extension, and PowerPoint will refuse to open it; give the file the
   extension that matches the requested format.
-- Comment threads are written using only the classic comment-list schema on every save;
-  reply-to-a-reply chains are preserved (via each comment's `parent_comment`), but any features
-  that require a modern PowerPoint-authored thread format are not represented. Loading and
-  saving without touching comments leaves existing threads untouched.
+- `MasterThemeManager.override_theme` and `is_override_theme_enabled`, reached via
+  `MasterSlide.theme_manager`, are stored but not wired into the save path — setting either has
+  no effect on the saved presentation.
+- Comment threads are written to both the classic comment-list schema and the modern
+  PowerPoint-2018+ threaded-comments part (`ppt/threadedComments/`, `ppt/authors.xml`) on every
+  save; reply-to-a-reply chains are preserved (via each comment's `parent_comment`). The modern
+  part is always rebuilt from the classic list, though, so a deck authored in PowerPoint that
+  holds resolved status, @-mentions, or a reply chain only the modern part can express loses that
+  information the moment `comment_authors` is touched — a classic and a modern comment are
+  linked only by author and index, with no way back. Loading and saving without touching comments
+  leaves existing threads untouched.
 
 Unknown XML parts encountered during load are preserved verbatim on save, so opening and
 re-saving a file never strips content this library does not yet understand.
